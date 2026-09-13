@@ -3575,3 +3575,96 @@ button:focus-visible, a:focus-visible { outline: 2px solid #0067c0; outline-offs
 .icon-button { color: #1b1b1b; }
 /* 舞台上的小工具按钮：白色小胶囊保证在开箱图上可读 */
 .stage-contains { background: rgba(255, 255, 255, 0.92); border: 1px solid #e5e5e5; color: #1b1b1b; border-radius: 6px; }
+
+/* ===== 舞台底部控制台：磨砂玻璃一体面板（Win11 风格） ===== */
+.open-controls {
+  position: absolute;
+  z-index: 6;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  width: min(440px, calc(100% - 28px));
+  display: grid;
+  gap: 11px;
+  padding: 13px 14px;
+  background: rgba(255, 255, 255, 0.86);
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  border-radius: 12px;
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.22);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+.stage-tools { display: flex; gap: 8px; justify-content: center; }
+.stage-tools .stage-contains {
+  min-height: 32px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 14px;
+  color: #1b1b1b;
+  background: #ffffff;
+  border: 1px solid #d9d9d9;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color .15s ease, color .15s ease;
+}
+.stage-tools .stage-contains svg { width: 14px; height: 14px; }
+.stage-tools .stage-contains:hover { border-color: #0067c0; color: #0067c0; }
+.draw-count-control { display: flex; align-items: center; gap: 10px; min-height: 30px; }
+.draw-count-control button {
+  width: 32px; height: 32px; flex: none;
+  display: grid; place-items: center;
+  color: #1b1b1b; background: #ffffff;
+  border: 1px solid #d9d9d9; border-radius: 6px;
+  font-size: 15px; cursor: pointer;
+}
+.draw-count-control button:hover { border-color: #0067c0; color: #0067c0; }
+.draw-count-control input[type="range"] { flex: 1; accent-color: #0067c0; }
+.draw-count-control output { min-width: 26px; color: #1b1b1b; font-size: 14px; font-weight: 700; text-align: center; font-variant-numeric: tabular-nums; }
+.open-controls .open-button { border-radius: 8px; min-height: 54px; }
+.open-controls .open-button span:first-child { font-size: 15.5px; }
+/* 名牌移到舞台顶部，干净利落 */
+.stage-box-banner {
+  top: 18px;
+  bottom: auto;
+  border-radius: 8px;
+  clip-path: none;
+}
+.stage-box-tab, .stage-box-tab-left, .stage-box-tab-right { display: none; }
+.stage-skip { bottom: auto; top: 18px; left: auto; right: 18px; transform: none; }
+@media (max-width: 760px) {
+  .open-controls { bottom: 10px; width: calc(100% - 20px); padding: 11px 12px; gap: 9px; }
+  .open-controls .open-button { min-height: 50px; }
+}
+
+/* 控制台内工具行：取消原有绝对定位 */
+.open-controls .stage-tools { position: static; display: flex; }
+.open-controls .stage-contains { background: #ffffff; color: #1b1b1b; }
+/* Win11 滑杆 */
+.open-controls .draw-count-control input[type="range"] { -webkit-appearance: none; appearance: none; height: 4px; border-radius: 2px; background: #d9d9d9; outline: none; }
+.open-controls .draw-count-control input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none; appearance: none;
+  width: 16px; height: 16px; border-radius: 50%;
+  background: #ffffff; border: 2px solid #0067c0;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25); cursor: pointer;
+}
+.open-controls .draw-count-control input[type="range"]::-moz-range-thumb {
+  width: 14px; height: 14px; border-radius: 50%;
+  background: #ffffff; border: 2px solid #0067c0; cursor: pointer;
+}
+
+/* 控制台工具行：彻底脱离原舞台定位体系 */
+.open-controls .stage-tools {
+  position: static;
+  left: auto;
+  right: auto;
+  top: auto;
+  bottom: auto;
+  transform: none;
+  gap: 8px;
+  justify-content: center;
+  width: auto;
+  z-index: auto;
+}

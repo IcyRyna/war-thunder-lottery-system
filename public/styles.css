@@ -3751,3 +3751,30 @@ button:focus-visible, a:focus-visible { outline: 2px solid #0067c0; outline-offs
 .stage-box-banner { top: auto; bottom: 212px; }
 .open-controls { bottom: 14px; }
 .stage-status { top: 14px; bottom: auto; }
+
+/* ===== 比例校准：控件收紧到官方商店的紧凑尺寸 ===== */
+.open-controls {
+  width: auto;
+  min-width: 320px;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 0;
+  bottom: 20px;
+}
+.open-controls .stage-tools { gap: 18px; }
+.open-controls .stage-tools .stage-contains { font-size: 13.5px; min-height: 30px; padding: 0 4px; background: transparent; border-color: transparent; }
+.open-controls .stage-tools .stage-contains:hover { color: #9ecbff; }
+.open-controls .draw-count-control { gap: 8px; }
+.open-controls .draw-count-control input[type="range"] { width: 168px; flex: none; height: 3px; }
+.open-controls .draw-count-control button { width: 26px; height: 26px; font-size: 13px; border-radius: 3px; }
+.open-controls #drawCountMax { width: auto; height: 26px; padding: 0 9px; font-size: 12px; }
+.open-controls .draw-count-control output { min-width: 20px; font-size: 13px; }
+.open-controls .open-button { width: 336px; max-width: 76vw; min-height: 50px; padding: 7px 14px; gap: 3px; }
+.open-controls .open-button span:first-child { font-size: 14.5px; }
+.open-controls .open-button small { font-size: 11px; }
+.open-controls .open-button .mini-coin { width: 15px; height: 15px; }
+.stage-box-banner { width: min(430px, 56%); min-height: 52px; padding: 0 26px; bottom: 196px; }
+.stage-box-banner strong { font-size: 17px; }
+.stage-box-banner small { font-size: 11px; }

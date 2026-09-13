@@ -1,5 +1,5 @@
 {
-  "version": "20260914-12",
+  "version": "20260914-14",
   "hashes": {
     "app.js": "f94bbc49ce5835046264416fc6afc623d2ae9e21367e5ff4ee682a7df7f54009",
     "assets/app-icon-180.png": "f797da78cb5e4d45770739bd7721b9233d0d2cff30fe2ee0b377c52ede23c2ef",
@@ -21,7 +21,7 @@
     "reward-runtime-policy.js": "bb6906693cec209aea0bd3d65b043672b3d5a02af42a8f7e046117002aef1e78",
     "sample-statistics.js": "127cff7d632c61ae27988e971c8bb07e40ef07d2faf704f118ef7cf0022c8e16",
     "seasonal-pools.js": "6f2dc04db6fd36022b72308e2eddbe31fea9947334a1ab07c9216f7c1e2eaa83",
-    "styles.css": "8677348aa9fa5ec42b8b368598aff9db3c98f14d621bcb7452ba0621382dbbd7",
+    "styles.css": "95e563ccfaeaedd81c13ef89683374ee7d6863af4ed7116e1ae85fe39fa1c213",
     "vehicle-images.js": "254499d6e771436dbce8b362c1cc8601e661f051a6e0afca84e58a813d9d199e"
   }
 }

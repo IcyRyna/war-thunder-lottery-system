@@ -1,7 +1,7 @@
 /* 银狮补给站 service worker：版本由 scripts/stamp-version.mjs 自动维护。 */
 "use strict";
 
-const CACHE_VERSION = "20260914-12";
+const CACHE_VERSION = "20260914-14";
 const CACHE_NAME = `silver-box-${CACHE_VERSION}`;
 
 /* PRECACHE-BEGIN（由 stamp-version.mjs 依据 index.html 自动重写） */
@@ -9,23 +9,23 @@ const PRECACHE = [
   "./",
   "./index.html",
   "./manifest.json",
-  "./styles.css?v=20260914-12",
-  "./mobile-overrides.css?v=20260914-12",
-  "./assets/lucide.min.js?v=20260914-12",
-  "./pools.js?v=20260914-12",
-  "./seasonal-pools.js?v=20260914-12",
-  "./vehicle-images.js?v=20260914-12",
-  "./profile-images.js?v=20260914-12",
-  "./collectible-images.js?v=20260914-12",
-  "./collectible-local-presentations.js?v=20260914-12",
-  "./official-reward-names.js?v=20260914-12",
-  "./delivery-rules.js?v=20260914-12",
-  "./reward-media-verified.js?v=20260914-12",
-  "./reward-catalog.js?v=20260914-12",
-  "./sample-statistics.js?v=20260914-12",
-  "./probability-profiles.js?v=20260914-12",
-  "./reward-runtime-policy.js?v=20260914-12",
-  "./app.js?v=20260914-12",
+  "./styles.css?v=20260914-14",
+  "./mobile-overrides.css?v=20260914-14",
+  "./assets/lucide.min.js?v=20260914-14",
+  "./pools.js?v=20260914-14",
+  "./seasonal-pools.js?v=20260914-14",
+  "./vehicle-images.js?v=20260914-14",
+  "./profile-images.js?v=20260914-14",
+  "./collectible-images.js?v=20260914-14",
+  "./collectible-local-presentations.js?v=20260914-14",
+  "./official-reward-names.js?v=20260914-14",
+  "./delivery-rules.js?v=20260914-14",
+  "./reward-media-verified.js?v=20260914-14",
+  "./reward-catalog.js?v=20260914-14",
+  "./sample-statistics.js?v=20260914-14",
+  "./probability-profiles.js?v=20260914-14",
+  "./reward-runtime-policy.js?v=20260914-14",
+  "./app.js?v=20260914-14",
   "./assets/war-thunder-logo.svg",
   "./assets/app-icon-192.png",
   "./assets/app-icon-512.png",

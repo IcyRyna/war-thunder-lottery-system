@@ -1,0 +1,365 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101412">
+  <link rel="icon" href="assets/war-thunder-logo.svg?v=8c3f7ebf82917424" type="image/svg+xml">
+  <meta name="description" content="战争雷霆银狮补给箱非官方概率模拟器">
+  <title>银狮补给站 · 抽奖模拟器</title>
+  <link rel="stylesheet" href="styles.css?v=20260901-26">
+  <link rel="stylesheet" href="mobile-overrides.css?v=local">
+</head>
+<body>
+  <div class="page-shell">
+    <header class="topbar">
+      <a class="brand" href="#" aria-label="银狮补给站首页">
+        <span class="brand-mark"><img src="assets/war-thunder-logo.svg?v=8c3f7ebf82917424" alt="War Thunder"></span>
+        <span class="brand-copy">
+          <strong>银狮补给站</strong>
+          <small>SEASONAL SL BOXES · 非官方模拟器</small>
+        </span>
+      </a>
+
+      <div class="top-actions">
+        <div class="balance" aria-label="当前银狮余额">
+          <img class="lion-coin" src="assets/silver-lion-head.png?v=99884f701517c131" alt="银狮">
+          <span><small>当前银狮</small><strong id="balanceValue">0</strong></span>
+        </div>
+        <div class="online-count" aria-label="本地模式">
+          <span class="online-dot" aria-hidden="true"></span>
+          <i data-lucide="users"></i>
+          <span><small>本地模式</small><strong id="onlineCount">本地</strong></span>
+        </div>
+        <button class="compact-button balance-edit-button" id="balanceButton" type="button" title="设置银狮" aria-label="设置银狮">
+          <i data-lucide="coins"></i><span>设置银狮</span>
+        </button>
+        <button class="compact-button warehouse-top-button" id="warehouseTopButton" type="button" title="打开仓库" aria-label="打开仓库">
+          <i data-lucide="warehouse"></i><span>仓库</span>
+        </button>
+        <button class="compact-button saves-top-button" id="savesButton" type="button" title="管理存档" aria-label="管理存档">
+          <i data-lucide="save"></i><span>存档</span>
+        </button>
+        <button class="compact-button leaderboard-top-button" id="leaderboardButton" type="button" title="本地统计" aria-label="本地统计">
+          <i data-lucide="trophy"></i><span>本地榜</span>
+        </button>
+<button class="icon-button case-toggle" id="caseToggleButton" type="button" title="选择箱子" aria-label="选择箱子">
+          <i data-lucide="package-open"></i>
+        </button>
+        <button class="icon-button mobile-more-toggle" id="mobileMoreButton" type="button" title="更多功能" aria-label="更多功能" aria-expanded="false">
+          <i data-lucide="menu"></i>
+        </button>
+        <button class="icon-button" id="soundButton" type="button" title="关闭音效" aria-label="关闭音效">
+          <i data-lucide="volume-2"></i>
+        </button>
+        <button class="icon-button" id="resetButton" type="button" title="重置进度" aria-label="重置进度">
+          <i data-lucide="rotate-ccw"></i>
+        </button>
+      </div>
+    </header>
+
+    <div class="mobile-case-scrim" id="mobileCaseScrim" aria-hidden="true"></div>
+    <aside class="mobile-more-panel" id="mobileMorePanel" aria-label="更多功能" aria-hidden="true">
+      <button class="mobile-more-item" type="button" data-mobile-action="warehouse"><i data-lucide="warehouse"></i><span>仓库</span></button>
+      <button class="mobile-more-item" type="button" data-mobile-action="saves"><i data-lucide="save"></i><span>存档管理</span></button>
+      <button class="mobile-more-item" type="button" data-mobile-action="leaderboard"><i data-lucide="trophy"></i><span>本地统计</span></button>
+      <button class="mobile-more-item" type="button" data-mobile-action="odds-settings"><i data-lucide="sliders-horizontal"></i><span>自定义爆率</span></button>
+<button class="mobile-more-item" type="button" data-mobile-action="sound"><i data-lucide="volume-2"></i><span>音效开关</span></button>
+      <button class="mobile-more-item is-danger" type="button" data-mobile-action="reset"><i data-lucide="rotate-ccw"></i><span>重置进度</span></button>
+    </aside>
+
+    <nav class="related-sites" aria-label="关联站点">
+      <a class="related-site related-market" href="https://gjntool.xyz" target="_blank" rel="noreferrer">
+        <span class="related-site-icon"><i data-lucide="chart-no-axes-combined"></i></span>
+        <span class="related-site-copy"><small>交易市场工具</small><strong>交易所小助手</strong></span>
+        <i class="related-site-arrow" data-lucide="arrow-up-right"></i>
+      </a>
+      <a class="related-site related-issue" href="https://wtissue.xyz" target="_blank" rel="noreferrer">
+        <span class="related-site-icon"><i data-lucide="notebook-tabs"></i></span>
+        <span class="related-site-copy"><small>问题检索与资料</small><strong>战雷 Issue 大全</strong></span>
+        <i class="related-site-arrow" data-lucide="arrow-up-right"></i>
+      </a>
+      <a class="related-site related-author" href="https://space.bilibili.com/1110923280" target="_blank" rel="noreferrer">
+        <span class="related-site-icon"><i data-lucide="circle-user-round"></i></span>
+        <span class="related-site-copy"><small>制作与更新动态</small><strong>作者 Bilibili</strong></span>
+        <i class="related-site-arrow" data-lucide="arrow-up-right"></i>
+      </a>
+    </nav>
+
+    <main>
+      <section class="hero" aria-labelledby="pageTitle">
+        <div class="hero-copy">
+          <div class="eyebrow"><span></span> 年度银狮箱 · 2025 / 2026 已补齐</div>
+          <h1 id="pageTitle">龙年宝箱</h1>
+          <p id="pageDescription">2024 新春主题银狮箱，奖池来自官方公告。</p>
+          <button class="text-button" id="oddsButton" type="button">
+            <i data-lucide="list-tree"></i>
+            查看完整概率
+          </button>
+        </div>
+        <div class="hero-meta" aria-label="活动信息">
+          <span><i data-lucide="shield-check"></i> 概率公开</span>
+          <span><i data-lucide="database"></i> 本地存档</span>
+          <span><i data-lucide="infinity"></i> 永久开放</span>
+        </div>
+      </section>
+
+      <div class="workspace">
+        <aside class="case-panel" aria-label="选择银狮箱">
+          <nav class="box-tabs sidebar-box-tabs" id="boxTabs" aria-label="选择银狮箱"></nav>
+        </aside>
+        <section class="opening-panel" aria-label="补给箱开启区">
+          <div class="stage" id="stage">
+            <div class="stage-flare" aria-hidden="true"></div>
+            <div class="loot-preview" id="lootPreview" aria-live="polite" aria-label="可能获得的物品"></div>
+            <img class="crate-image" id="crateImage" src="assets/dragon-box-official.png?v=4b4a430a49a30d5c" alt="战争雷霆龙年宝箱">
+            <div class="crate-charge" id="crateCharge" aria-hidden="true"></div>
+            <div class="game-open-fx" id="gameOpenFx" hidden aria-hidden="true">
+              <img class="fx-cloud fx-cloud-a" src="assets/fx-cloud.png?v=3f08843cc90fcdc4" alt="">
+              <img class="fx-cloud fx-cloud-b" src="assets/fx-cloud-top.png?v=463f7cb58fd61529" alt="">
+              <img class="fx-flash fx-flash-a" src="assets/fx-open-flash.png?v=ff37a8479cb6bfe5" alt="">
+              <img class="fx-flash fx-flash-b" src="assets/fx-open-flash.png?v=ff37a8479cb6bfe5" alt="">
+              <img class="fx-dots" src="assets/fx-open-dots.png?v=a0d0daf05c92a187" alt="">
+              <span class="fx-burst" aria-hidden="true"></span>
+            </div>
+            <div class="stage-box-banner" aria-label="当前补给箱">
+              <span class="stage-box-tab stage-box-tab-left" aria-hidden="true"></span>
+              <strong id="stageBoxName">DRAGON BOX</strong>
+              <small id="stageBoxMeta">永久开放</small>
+              <span class="stage-box-tab stage-box-tab-right" aria-hidden="true"></span>
+            </div>
+            <div class="stage-tools" aria-label="概率工具">
+              <button class="stage-contains" id="stageOddsButton" type="button" title="查看包含物品" aria-label="查看包含物品">
+                <i data-lucide="circle-help"></i><span>包含物品</span>
+              </button>
+              <button class="stage-contains custom-odds-trigger" id="customOddsButton" type="button" title="自定义爆率" aria-label="自定义爆率">
+                <i data-lucide="sliders-horizontal"></i><span>自定义爆率</span>
+              </button>
+            </div>
+            <button class="stage-skip" id="stageSkipButton" type="button" hidden>跳过 <i data-lucide="chevron-right"></i></button>
+            <div class="stage-status" id="stageStatus">补给箱已就绪</div>
+            <div class="open-controls">
+              <div class="draw-count-control">
+                <button id="drawCountMinus" type="button" aria-label="减少抽取次数">−</button>
+                <input id="drawCount" type="range" min="1" max="10" step="1" value="1">
+                <output id="drawCountValue" for="drawCount">1</output>
+                <button id="drawCountPlus" type="button" aria-label="增加抽取次数">＋</button>
+              </div>
+              <button class="open-button secondary" id="openOneButton" type="button">
+                <span>开启 1 次</span>
+                <small><img class="mini-coin" src="assets/silver-lion-head.png?v=99884f701517c131" alt=""> 60,000</small>
+              </button>
+              <button class="open-button primary" id="openTenButton" type="button">
+                <span id="selectedOpenLabel">开启 1 次</span>
+                <small><img class="mini-coin" src="assets/silver-lion-head.png?v=99884f701517c131" alt=""> <strong id="selectedOpenCost">60,000</strong></small>
+              </button>
+            </div>
+          </div>
+          <p class="helper"><i data-lucide="info"></i> 纯娱乐概率模拟，不产生任何游戏内物品或真实交易。</p>
+        </section>
+
+        <aside class="stats-panel" aria-labelledby="statsTitle">
+          <div class="section-heading">
+            <div>
+              <span>作战档案</span>
+              <h2 id="statsTitle">本次补给统计</h2>
+            </div>
+            <i data-lucide="chart-no-axes-combined"></i>
+          </div>
+
+          <div class="stats-grid">
+            <div class="stat">
+              <span>累计开启</span>
+              <strong id="openedStat">0</strong>
+            </div>
+            <div class="stat">
+              <span>累计消耗</span>
+              <strong id="spentStat">0</strong>
+            </div>
+            <div class="stat">
+              <span>史诗以上</span>
+              <strong id="epicStat">0</strong>
+            </div>
+            <div class="stat">
+              <span>最佳战果</span>
+              <strong id="bestStat">暂无</strong>
+            </div>
+          </div>
+
+          <div class="inventory-head">
+            <h3>近期入库</h3>
+            <button class="compact-button" id="historyButton" type="button"><i data-lucide="warehouse"></i> 打开仓库</button>
+          </div>
+          <div class="recent-list" id="recentList">
+            <div class="empty-state">
+              <i data-lucide="package-open"></i>
+              <span>尚无补给记录</span>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </main>
+  </div>
+
+  <div class="modal" id="oddsModal" role="dialog" aria-modal="true" aria-labelledby="oddsTitle" hidden>
+    <div class="modal-backdrop" data-close="oddsModal"></div>
+    <div class="modal-panel sheet-panel">
+      <div class="modal-toolbar">
+        <div>
+          <span>公开情报</span>
+          <h2 id="oddsTitle">补给箱概率</h2>
+        </div>
+        <button class="icon-button" type="button" data-close="oddsModal" title="关闭" aria-label="关闭">
+          <i data-lucide="x"></i>
+        </button>
+      </div>
+      <p class="modal-intro odds-intro">官方公告只确认奖池内容，不公开真实爆率。模拟模型与公开样本分别展示，避免把视频标题中的开箱数量误当成完整掉落统计。<span id="oddsModeNote">当前使用默认概率。</span></p>
+      <div class="odds-profile-strip" aria-label="当前概率模型">
+        <div><span>当前模型</span><strong id="oddsProfileName">载入中</strong><small id="oddsProfileMeta"></small></div>
+        <b id="oddsProfileConfidence">样本</b>
+      </div>
+      <div class="odds-tab-list" id="oddsTabList" role="tablist" aria-label="概率信息">
+        <button class="active" type="button" role="tab" aria-selected="true" data-odds-tab="model">概率模型</button>
+        <button type="button" role="tab" aria-selected="false" data-odds-tab="samples">样本统计</button>
+        <button type="button" role="tab" aria-selected="false" data-odds-tab="delivery">兑换券 / 入库</button>
+        <button type="button" role="tab" aria-selected="false" data-odds-tab="sources">来源</button>
+      </div>
+      <div class="odds-evidence" id="oddsEvidence"></div>
+      <div class="odds-model-content" id="oddsModelContent">
+        <div class="odds-summary" id="oddsSummary"></div>
+        <div class="odds-table-wrap">
+          <table class="odds-table">
+            <thead><tr><th>奖励</th><th>稀有度</th><th>单项概率与完整奖池</th></tr></thead>
+            <tbody id="oddsTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal" id="oddsSettingsModal" role="dialog" aria-modal="true" aria-labelledby="oddsSettingsTitle" hidden>
+    <div class="modal-backdrop" data-close="oddsSettingsModal"></div>
+    <div class="modal-panel sheet-panel odds-settings-panel">
+      <div class="modal-toolbar">
+        <div><span>本地设置</span><h2 id="oddsSettingsTitle">自定义爆率</h2></div>
+        <button class="icon-button" type="button" data-close="oddsSettingsModal" title="关闭" aria-label="关闭"><i data-lucide="x"></i></button>
+      </div>
+      <p class="modal-intro">只保存在当前浏览器和当前箱子，不会影响真实游戏。输入各奖励大类的权重，保存时会自动归一化为 100%。</p>
+      <div class="simulation-profile-field">
+        <label for="simulationProfileSelect">默认模拟模型</label>
+        <select id="simulationProfileSelect" aria-describedby="simulationProfileHint"></select>
+        <small id="simulationProfileHint"></small>
+      </div>
+      <div class="custom-odds-toolbar">
+        <label class="custom-odds-toggle" for="customOddsEnabled"><input id="customOddsEnabled" type="checkbox"><span>启用当前箱子自定义爆率</span></label>
+        <span id="customOddsModeLabel">当前使用默认概率</span>
+      </div>
+      <div class="custom-odds-total"><span>当前总和</span><strong id="customOddsTotal">100%</strong><small id="customOddsValidation">可以保存</small></div>
+      <div class="custom-odds-grid" id="customOddsGrid"></div>
+      <div class="confirm-actions odds-settings-actions">
+        <button class="plain-button" id="resetCustomOddsButton" type="button">恢复默认</button>
+        <button class="danger-button" id="saveCustomOddsButton" type="button">保存爆率</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal" id="historyModal" role="dialog" aria-modal="true" aria-labelledby="historyTitle" hidden>
+    <div class="modal-backdrop" data-close="historyModal"></div>
+    <div class="modal-panel sheet-panel warehouse-panel">
+      <div class="modal-toolbar">
+        <div><span>物品库存</span><h2 id="historyTitle">仓库</h2></div>
+        <button class="icon-button" type="button" data-close="historyModal" title="关闭" aria-label="关闭"><i data-lucide="x"></i></button>
+      </div>
+      <div class="warehouse-filters" id="warehouseFilters" aria-label="仓库筛选">
+        <button class="active" type="button" data-filter="all">全部</button>
+        <button type="button" data-filter="consumable">消耗品</button>
+        <button type="button" data-filter="collectible">收藏品</button>
+        <button type="button" data-filter="vehicle">载具</button>
+      </div>
+      <div class="warehouse-grid" id="historyList"></div>
+    </div>
+  </div>
+
+  <div class="modal" id="savesModal" role="dialog" aria-modal="true" aria-labelledby="savesTitle" hidden>
+    <div class="modal-backdrop" data-close="savesModal"></div>
+    <div class="modal-panel save-panel">
+      <div class="modal-toolbar">
+        <div><span>本地进度</span><h2 id="savesTitle">存档管理</h2></div>
+        <button class="icon-button" type="button" data-close="savesModal" title="关闭" aria-label="关闭"><i data-lucide="x"></i></button>
+      </div>
+      <div class="save-slots" id="saveSlots"></div>
+      <button class="save-create-button" id="createSaveButton" type="button"><i data-lucide="plus"></i>新建存档</button>
+    </div>
+  </div>
+
+  <div class="modal" id="leaderboardModal" role="dialog" aria-modal="true" aria-labelledby="leaderboardTitle" hidden>
+    <div class="modal-backdrop" data-close="leaderboardModal"></div>
+    <div class="modal-panel leaderboard-panel">
+      <div class="modal-toolbar">
+        <div><span>本地统计</span><h2 id="leaderboardTitle">本地出货统计</h2></div>
+        <button class="icon-button" type="button" data-close="leaderboardModal" title="关闭" aria-label="关闭"><i data-lucide="x"></i></button>
+      </div>
+      <div class="leaderboard-columns">
+        <section class="leaderboard-section"><h3><i data-lucide="package-check"></i>总出货</h3><p>当前设备全部本地存档的史诗及以上奖品数量。</p><ol id="shipmentLeaderboard" class="leaderboard-list"></ol></section>
+        <section class="leaderboard-section"><h3><i data-lucide="percent"></i>出货率</h3><p>史诗及以上奖品数量 ÷ 开启次数。</p><ol id="rateLeaderboard" class="leaderboard-list"></ol></section>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal" id="resetModal" role="dialog" aria-modal="true" aria-labelledby="resetTitle" hidden>
+    <div class="modal-backdrop" data-close="resetModal"></div>
+    <div class="modal-panel confirm-panel">
+      <div class="confirm-icon"><i data-lucide="triangle-alert"></i></div>
+      <h2 id="resetTitle">重置全部进度？</h2>
+      <p>余额、统计和抽取记录都会恢复到初始状态。</p>
+      <div class="confirm-actions">
+        <button class="plain-button" type="button" data-close="resetModal">取消</button>
+        <button class="danger-button" id="confirmResetButton" type="button">确认重置</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal" id="balanceModal" role="dialog" aria-modal="true" aria-labelledby="balanceTitle" hidden>
+    <div class="modal-backdrop" data-close="balanceModal"></div>
+    <div class="modal-panel confirm-panel balance-panel">
+      <div class="confirm-icon"><img src="assets/silver-lion-head.png?v=99884f701517c131" alt="银狮"></div>
+      <h2 id="balanceTitle">设置银狮数量</h2>
+      <p>仅修改本地模拟器余额，不会影响任何游戏账号。</p>
+      <label class="balance-input-label" for="balanceInput">银狮数量</label>
+      <input id="balanceInput" class="balance-input" type="number" min="0" max="999999999999" step="10000" inputmode="numeric" value="10000000">
+      <div class="balance-presets" aria-label="快捷金额">
+        <button type="button" data-balance="1000000">1,000,000</button>
+        <button type="button" data-balance="10000000">10,000,000</button>
+        <button type="button" data-balance="100000000">100,000,000</button>
+      </div>
+      <div class="confirm-actions">
+        <button class="plain-button" type="button" data-close="balanceModal">取消</button>
+        <button class="danger-button" id="saveBalanceButton" type="button">保存余额</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast-region" id="toastRegion" aria-live="polite"></div>
+
+  <footer>
+    <p>非官方粉丝作品，与 Gaijin Entertainment 无关联。War Thunder 名称、标志及游戏素材归其权利人所有。奖池与素材来源于官方公告：<a href="https://warthunder.com/en/news/8719-special-the-dragon-box-en" target="_blank" rel="noreferrer">Dragon Box</a>、<a href="https://warthunder.com/en/news/8843-the-toolbox-en" target="_blank" rel="noreferrer">Toolbox</a>、<a href="https://warthunder.com/en/news/9015-special-the-travel-suitcase-en" target="_blank" rel="noreferrer">Travel Suitcase</a>、<a href="https://warthunder.com/en/news/9289-event-the-snow-globe-for-silver-lions-en" target="_blank" rel="noreferrer">Snow Globe</a>、<a href="https://warthunder.com/en/news/9347-special-the-snake-box-en" target="_blank" rel="noreferrer">Snake Box</a>、<a href="https://warthunder.com/en/news/9463-special-the-infantry-backpack-en" target="_blank" rel="noreferrer">Infantry Backpack</a>、<a href="https://warthunder.com/en/news/9628-event-the-explosive-watermelon-for-silver-lions-en" target="_blank" rel="noreferrer">Explosive Watermelon</a>、<a href="https://warthunder.com/en/news/9863-event-the-festive-cupcake-for-silver-lions-en" target="_blank" rel="noreferrer">Festive Cupcake</a>、<a href="https://warthunder.com/en/news/9899-event-the-horseshoe-pouch-for-silver-lions-en" target="_blank" rel="noreferrer">Horseshoe Pouch</a>、<a href="https://warthunder.com/en/news/9989-special-the-nuclear-football-en" target="_blank" rel="noreferrer">Nuclear Football</a>。</p>
+    <p>最新箱子：<a href="https://warthunder.com/en/news/10186-special-the-military-survival-kit-en" target="_blank" rel="noreferrer">Military Survival Kit 官方公告</a></p>
+  </footer>
+
+  <script src="assets/lucide.min.js?v=3411692820cb8d47"></script>
+  <script src="pools.js?v=8063f01d147a4730"></script>
+  <script src="seasonal-pools.js?v=20260830-2"></script>
+  <script src="vehicle-images.js?v=20260830-2"></script>
+  <script src="profile-images.js?v=20260830-2"></script>
+  <script src="collectible-images.js?v=20260830-2"></script>
+  <script src="collectible-local-presentations.js?v=185efacf83e2560f"></script>
+  <script src="official-reward-names.js?v=20260830-2"></script>
+  <script src="delivery-rules.js?v=20260830-3"></script>
+  <script src="reward-media-verified.js?v=d96082156bba78f8"></script>
+  <script src="reward-catalog.js?v=1c46b05d067ac171"></script>
+  <script src="sample-statistics.js?v=20260901-26"></script>
+  <script src="probability-profiles.js?v=20260901-26"></script>
+  <script src="reward-runtime-policy.js?v=bb6906693cec209a"></script>
+  <script src="app.js?v=20260901-26"></script>
+</body>
+</html>

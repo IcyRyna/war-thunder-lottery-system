@@ -1,0 +1,64 @@
+:root { color-scheme: dark; font-family: Arial, "Microsoft YaHei", sans-serif; background: #101817; color: #edf6f2; }
+* { box-sizing: border-box; }
+body { margin: 0; min-width: 320px; background: #101817; }
+button, input { font: inherit; }
+.admin-shell { width: min(1480px, calc(100% - 32px)); margin: 0 auto; padding: 34px 0 64px; }
+.admin-header, .users-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
+.users-actions { display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
+.admin-header { padding-bottom: 24px; border-bottom: 1px solid #334641; }
+.admin-header span { color: #9ab8ac; font-size: 13px; }
+h1, h2, p { margin: 0; } h1 { margin-top: 5px; font-size: 28px; } h2 { font-size: 19px; }
+a { color: #d8eb78; text-decoration: none; } a:hover { text-decoration: underline; }
+.login-panel, .users-panel { margin-top: 28px; border: 1px solid #3d514c; background: #182321; box-shadow: 0 16px 42px rgba(0,0,0,.25); }
+.login-panel { width: min(420px, 100%); padding: 24px; }
+.login-panel label { display: block; margin: 22px 0 8px; color: #bdd0c9; font-size: 13px; }
+input { width: 100%; border: 1px solid #52675f; border-radius: 3px; padding: 10px; color: #f6faf8; background: #0e1514; outline: none; }
+input:focus { border-color: #b8db60; }
+button { border: 1px solid #a3c84d; border-radius: 3px; padding: 9px 14px; color: #15200d; background: #d0ec70; cursor: pointer; font-weight: 700; }
+button:hover { background: #e0f48f; } button:disabled { cursor: wait; opacity: .65; }
+.login-panel button { margin-top: 16px; width: 100%; }
+#adminError { min-height: 20px; margin-top: 12px; color: #ff9b88; font-size: 13px; }
+.users-panel { padding: 20px; overflow: hidden; }
+.users-toolbar { margin-bottom: 18px; }.users-toolbar p { margin-top: 5px; color: #a9bbb5; font-size: 13px; }
+.table-scroll { overflow-x: auto; } table { width: 100%; min-width: 1030px; border-collapse: collapse; text-align: left; }
+th, td { padding: 12px 10px; border-top: 1px solid #31433e; vertical-align: top; font-size: 13px; }
+th { color: #a9bbb5; font-weight: 600; } td { color: #edf5f1; }.muted { color: #a9bbb5; }.banned { color: #ff9b88; }.active { color: #bce770; }
+.inventory { max-width: 270px; color: #c8d7d1; line-height: 1.5; }.inventory span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ban-button { min-width: 56px; color: #f5f8f7; background: #374944; border-color: #647a71; }.ban-button.is-banned { color: #26110d; background: #ffab98; border-color: #ec8b75; }
+@media (max-width: 640px) { .admin-shell { width: calc(100% - 24px); padding-top: 22px; }.admin-header { align-items: flex-start; }.users-panel { padding: 12px; }.users-toolbar { align-items: flex-start; } }
+
+@media (max-width: 640px) {
+  .admin-shell { width: calc(100% - 24px); padding: 18px 0 38px; }
+  .admin-header { gap: 12px; padding-bottom: 16px; }
+  .admin-header span { font-size: 11px; }
+  h1 { font-size: 23px; }
+  .login-panel, .users-panel { margin-top: 16px; }
+  .login-panel { padding: 18px; }
+  .users-toolbar { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; }
+  .users-actions { gap: 8px; }
+  .users-toolbar h2 { font-size: 17px; }
+  .users-toolbar button { min-height: 40px; }
+  .table-scroll { overflow: visible; }
+  table, tbody, tr, td { display: block; width: 100%; min-width: 0; }
+  thead { display: none; }
+  tr { margin-top: 10px; padding: 10px; background: #13201d; border: 1px solid #385047; }
+  td { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 9px; padding: 6px 0; border: 0; font-size: 12px; }
+  td::before { color: #9fb8ae; font-size: 11px; }
+  td:nth-child(1)::before { content: "用户"; }
+  td:nth-child(2)::before { content: "IP"; }
+  td:nth-child(3)::before { content: "抽数"; }
+  td:nth-child(4)::before { content: "投入"; }
+  td:nth-child(5)::before { content: "史诗+"; }
+  td:nth-child(6)::before { content: "出货率"; }
+  td:nth-child(7)::before { content: "状态"; }
+  td:nth-child(8)::before { content: "仓库"; }
+  td:nth-child(9)::before { content: "操作"; }
+  .inventory { max-width: none; }
+  .ban-button { min-height: 38px; justify-self: start; }
+}
+
+.announcement-editor { display:grid; grid-template-columns:minmax(180px,1fr) minmax(180px,.75fr) minmax(260px,1.4fr) auto auto; gap:12px; align-items:end; margin-bottom:20px; padding:16px; border:1px solid #526650; background:#1b2923; }.announcement-editor > div > span,.inventory-modal-panel header span { color:#d5e872; font-size:12px; font-weight:700; }.announcement-editor h2 { margin-top:4px; }.announcement-editor p { margin-top:5px; color:#b8c9c0; font-size:12px; line-height:1.45; }.announcement-editor label { display:grid; gap:6px; color:#c7d8cf; font-size:12px; font-weight:700; }.announcement-editor textarea { min-height:68px; width:100%; resize:vertical; border:1px solid #52675f; border-radius:3px; padding:9px; color:#f6faf8; background:#0e1514; outline:none; }.announcement-editor textarea:focus { border-color:#b8db60; }.announcement-publish { display:flex !important; align-items:center; min-height:38px; white-space:nowrap; }.announcement-publish input { width:auto; margin-right:7px; }.announcement-editor button { min-height:38px; white-space:nowrap; }
+.inventory-button { min-height:36px; color:#e8f3ec; border-color:#5e786e; background:#263a33; }.inventory-button:hover { color:#fff; background:#355046; }.ip-cell { min-width:180px; }.ip-cell strong,.ip-cell small { display:block; }.ip-cell strong { color:#e8f5ee; font-size:12px; font-weight:600; }.ip-cell small { margin-top:4px; color:#aecabd; font-size:11px; }.sl-stat { display:inline-flex; align-items:center; gap:4px; white-space:nowrap; }.sl-stat img { width:17px; height:17px; object-fit:contain; }.stat-epic { color:#d7a7f1; font-weight:700; }
+.admin-modal { position:fixed; z-index:50; inset:0; display:grid; place-items:center; padding:22px; }.admin-modal[hidden] { display:none; }.admin-modal-backdrop { position:absolute; inset:0; background:rgba(4,10,8,.72); }.inventory-modal-panel { position:relative; z-index:1; width:min(980px,100%); max-height:min(760px,calc(100vh - 44px)); overflow:auto; padding:20px; border:1px solid #597064; border-radius:5px; background:#15211d; box-shadow:0 24px 70px rgba(0,0,0,.5); }.inventory-modal-panel header { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; padding-bottom:14px; border-bottom:1px solid #40564d; }.inventory-modal-panel header h2 { margin-top:4px; }.inventory-modal-panel header p { margin:5px 0 0; color:#b7cac0; font-size:12px; }.close-modal-button { width:36px; height:36px; padding:0; color:#dce9e2; border-color:#597064; background:#263a33; font-size:24px; line-height:1; }.admin-inventory-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(130px,1fr)); gap:10px; padding-top:16px; }.admin-inventory-item { position:relative; min-height:164px; padding:9px; border:1px solid #40584d; background:#101a16; }.admin-inventory-item.rarity-rare { border-top:3px solid #4b98c8; }.admin-inventory-item.rarity-epic { border-top:3px solid #b878da; }.admin-inventory-item.rarity-legendary { border-top:3px solid #efa947; }.admin-inventory-item img,.admin-inventory-fallback { width:100%; height:88px; object-fit:contain; display:grid; place-items:center; color:#aebdb6; background:#18251f; }.admin-inventory-item strong { display:block; margin-top:7px; color:#edf6f1; font-size:12px; line-height:1.3; }.admin-inventory-item small { display:block; margin-top:4px; color:#abc1b4; font-size:11px; }.admin-inventory-count { position:absolute; top:7px; right:7px; min-width:23px; padding:2px 5px; color:#172119; background:#d9eb73; border-radius:3px; font-size:11px; font-weight:800; text-align:center; }
+@media (max-width:1000px) { .announcement-editor { grid-template-columns:1fr 1fr; }.announcement-editor > div,.announcement-message { grid-column:1/-1; } }
+@media (max-width:640px) { .announcement-editor { grid-template-columns:1fr; }.announcement-editor > div,.announcement-message { grid-column:auto; }.announcement-editor button { width:100%; }.users-toolbar { grid-template-columns:1fr; }.users-actions { justify-content:stretch; }.users-actions button { flex:1; min-width:0; }.admin-modal { padding:10px; }.inventory-modal-panel { padding:14px; }.admin-inventory-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }

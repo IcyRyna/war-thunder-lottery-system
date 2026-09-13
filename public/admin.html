@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>银狮补给站 · 管理后台</title>
+  <link rel="stylesheet" href="admin.css?v=6fbc360631fa664a">
+</head>
+<body>
+  <main class="admin-shell">
+    <header class="admin-header">
+      <div><span>银狮补给站</span><h1>管理后台</h1></div>
+      <a href="/">返回抽奖站</a>
+    </header>
+    <section class="login-panel" id="loginPanel">
+      <h2>管理员验证</h2>
+      <label for="adminPassword">管理员密码</label>
+      <input id="adminPassword" type="password" autocomplete="current-password" maxlength="128">
+      <button id="adminLoginButton" type="button">进入后台</button>
+      <p id="adminError" role="alert"></p>
+    </section>
+    <section class="users-panel" id="usersPanel" hidden>
+      <section class="announcement-editor" aria-labelledby="announcementTitle">
+        <div><span>站内广播</span><h2 id="announcementTitle">悬浮公告</h2><p>发布后会在抽奖页面右上角显示，玩家可自行关闭本次公告。</p></div>
+        <label>标题<input id="announcementTitleInput" maxlength="80" placeholder="例如：维护通知"></label>
+        <label class="announcement-message">内容<textarea id="announcementMessageInput" maxlength="500" rows="3" placeholder="输入面向玩家的公告内容"></textarea></label>
+        <label class="announcement-publish"><input id="announcementPublished" type="checkbox">立即显示</label>
+        <button id="saveAnnouncementButton" type="button">发布公告</button>
+      </section>
+<div class="users-toolbar">
+        <div><h2>玩家账号</h2><p id="userSummary">正在加载</p></div>
+        <div class="users-actions">
+<button id="refreshUsersButton" type="button">刷新</button>
+        </div>
+      </div>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>用户名</th><th>IP</th><th>抽数</th><th>投入银狮</th><th>史诗+</th><th>出货率</th><th>状态</th><th>仓库</th><th>操作</th></tr></thead>
+          <tbody id="usersBody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+  <div class="admin-modal" id="inventoryModal" hidden>
+    <div class="admin-modal-backdrop" data-close-inventory></div>
+    <section class="inventory-modal-panel" role="dialog" aria-modal="true" aria-labelledby="inventoryModalTitle">
+      <header><div><span>玩家仓库</span><h2 id="inventoryModalTitle">仓库</h2><p id="inventoryModalMeta"></p></div><button id="closeInventoryButton" class="close-modal-button" type="button" aria-label="关闭">×</button></header>
+      <div class="admin-inventory-grid" id="inventoryModalGrid"></div>
+    </section>
+  </div>
+  <script src="admin.js?v=646b5c6923134d7b"></script>
+</body>
+</html>

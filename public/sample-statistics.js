@@ -565,7 +565,7 @@ window.BOX_SAMPLE_STATS = Object.freeze({
   }),
   "military-survival-2026": Object.freeze({
     targetBoxes: 100000,
-    researchNote: "已登记 27 条当前箱公开视频，标题/花费可覆盖至少 22,504 箱；其中 1 条约 3,400 箱长视频已用自动字幕逐项核验 8 个载具交付事件。另有 510 箱完整分类统计图、约 1,300 箱载具汇总和官方活动页评论记录。公开视频覆盖量不是逐箱分类分母，载具交付比例只使用明确且去重的券 / 入库结果。公开样本仍未达到 100,000 箱，不能当作官方概率。",
+    researchNote: "已登记 27 条当前箱公开视频，标题/花费可覆盖至少 22,504 箱；其中约 3,400 箱与约 1,166 箱两条长视频已用原始语言自动字幕逐项核验（8 个 + 3 个载具交付事件），约 1,083 箱视频核验出 1 个 I-29 兑换券事件。另有 510 箱完整分类统计图、约 1,300 箱载具汇总和官方活动页评论记录。已拥有的载具开箱后一律折算 100 万银狮且无券（多个来源交叉确认），此类重复转化不用于券 / 入库分流。公开视频覆盖量不是逐箱分类分母，载具交付比例只使用明确且去重的券 / 入库结果。公开样本仍未达到 100,000 箱，不能当作官方概率。",
     resultSheet: resultSheet(
       510,
       "社区完整统计图（510 箱）",
@@ -596,7 +596,8 @@ window.BOX_SAMPLE_STATS = Object.freeze({
       youtubeSample("FI9APQ84UHY", "War Thunder: Military survival kit for 70 000 000 SL", "wujek 2260", 1166, {
         boxCountType: "silver-spend-derived",
         boxCountSource: "标题银狮花费 ÷ 60,000 SL/箱，向下取整",
-        note: "70,000,000 SL 折算为至少 1,166 箱；视频交付形态未逐项核验。"
+        auditStatus: "transcript-confirmed",
+        note: "70,000,000 SL 折算为至少 1,166 箱；波兰语字幕已逐项核验 3 个载具兑换券事件。"
       }),
       youtubeSample("-CXDjrQpxnA", "I WASTE 57.5 MILION SL in the Military Survival Kit | Summer Gambling", "Red Jon Channel", 958, {
         boxCountType: "silver-spend-derived",
@@ -646,7 +647,8 @@ window.BOX_SAMPLE_STATS = Object.freeze({
       youtubeSample("enQG5eGnBWs", "Opened New Cases for 65 Million in War Thunder", "NETIS Play", 1083, {
         boxCountType: "silver-spend-derived",
         boxCountSource: "标题银狮花费 ÷ 60,000 SL/箱，向下取整",
-        note: "65,000,000 SL 折算为至少 1,083 箱；视频交付形态未逐项核验。"
+        auditStatus: "transcript-confirmed",
+        note: "65,000,000 SL 折算为至少 1,083 箱；俄语字幕已逐项核验 1 个 I-29 兑换券事件。"
       }),
       youtubeSample("tlhf1t7d_Ew", "Opened New Cases for 19 Million in War Thunder", "ZobelmannWT", 316, {
         boxCountType: "silver-spend-derived",
@@ -967,6 +969,44 @@ window.BOX_DELIVERY_EVIDENCE = Object.freeze({
       dedupeKey: "military-video-fanatical-3400"
     }),
     deliveryEvidenceRecord({
+      id: "military-video-wujek-1166",
+      sourceLabel: "公开视频 · wujek 2260（约 1,166 箱标题覆盖）",
+      source: "https://www.youtube.com/watch?v=FI9APQ84UHY",
+      sampleBoxes: 1166,
+      boxCountType: "silver-spend-derived",
+      outcomes: [
+        { vehicle: "WZ141-1", form: "coupon", scope: "mixed-eligible" },
+        { vehicle: "HMS Spey", form: "coupon", scope: "mixed-eligible" },
+        { vehicle: "F-14A IRIAF", form: "coupon", scope: "mixed-eligible" }
+      ],
+      status: "transcript-confirmed",
+      evidenceLevel: "video-transcript",
+      exhaustive: false,
+      scope: "mixed-eligible",
+      statisticalRole: "strict",
+      independenceGroup: "military-video-wujek-1166",
+      note: "波兰语原始自动字幕逐项核对：8:34 明确说出 WZ 1411 兑换券；7:21 明确说出 HMS 系列舰船兑换券（字幕截断为 HMSP，本箱可出券舰船 HMS Renown / HMS Spey / IJN Haruna 均为混装，故不影响券库分流）；38:06 明确说出 F-14 兑换券并声明此前没有该机、券挂在仓库可售。玩家在 46:35 自述全片共获 9 张载具券，其中约 5 张未逐项报名，无法单独核验，不计入。已拥有的 Sd.Kfz.234/4、KV-IB、Buccaneer S.1、VL Myrsky II 均按重复折算 100 万银狮且无券，属重复转化，不用于混装分流；7:09 的 kupon na km rosyjski 无法确认是否载具，不计入。",
+      dedupeKey: "military-video-wujek-1166"
+    }),
+    deliveryEvidenceRecord({
+      id: "military-video-netis-1083",
+      sourceLabel: "公开视频 · NETIS Play（约 1,083 箱标题覆盖）",
+      source: "https://www.youtube.com/watch?v=enQG5eGnBWs",
+      sampleBoxes: 1083,
+      boxCountType: "silver-spend-derived",
+      outcomes: [
+        { vehicle: "I-29", form: "coupon", scope: "mixed-eligible" }
+      ],
+      status: "transcript-confirmed",
+      evidenceLevel: "video-transcript",
+      exhaustive: false,
+      scope: "mixed-eligible",
+      statisticalRole: "strict",
+      independenceGroup: "military-video-netis-1083",
+      note: "俄语原始自动字幕核对：6:58-7:07 逐项说出 И-29（I-29）兑换券。视频其余 coupon 提及为头像页与贴花券，不计入载具交付。",
+      dedupeKey: "military-video-netis-1083"
+    }),
+    deliveryEvidenceRecord({
       id: "military-comment-500",
       sourceLabel: "官方活动页评论 · 玩家自报（约 500 箱）",
       source: "https://warthunder.com/en/news/10186-special-the-military-survival-kit-en",
@@ -1084,6 +1124,54 @@ window.BOX_VIDEO_AUDITS = Object.freeze({
       status: "vehicle-found-uncertain",
       outcome: "约 120 箱 · Chieftain",
       note: "字幕提到获得载具，但没有明确是兑换券还是直接入库。"
+    }),
+    Object.freeze({
+      videoId: "FI9APQ84UHY",
+      status: "transcript-confirmed",
+      outcome: "WZ141-1 / HMS Spey(推定) / F-14A IRIAF · 兑换券",
+      note: "波兰语字幕逐项核验 3 张载具券；玩家自述全片共 9 张载具券（其余未逐项报名，不计入）。已拥有载具一律折算 100 万银狮、无券。"
+    }),
+    Object.freeze({
+      videoId: "enQG5eGnBWs",
+      status: "transcript-confirmed",
+      outcome: "I-29 · 兑换券",
+      note: "俄语字幕核验 1 张 I-29 兑换券；其余为贴花/头像券。"
+    }),
+    Object.freeze({
+      videoId: "W-9aA-B-fK4",
+      status: "no-narration",
+      outcome: "约 2,200 箱",
+      note: "自动字幕几乎无语音（仅 [Music]），无法核验交付形态。"
+    }),
+    Object.freeze({
+      videoId: "R9e-Q8NKakQ",
+      status: "duplicate-converted-only",
+      outcome: "约 333 箱 · F-14A IRIAF 重复折算 100 万银狮",
+      note: "匈牙利语字幕明确 F-14 因已拥有折算 100 万银狮、无券；其余为贴花券与假设性表述，无逐项载具交付事件。"
+    }),
+    Object.freeze({
+      videoId: "9KVKz8G_nMI",
+      status: "collectibles-only",
+      outcome: "约 833 箱",
+      note: "波兰语字幕仅确认徽章/装饰兑换券，无载具交付事件。"
+    }),
+    Object.freeze({
+      videoId: "Q1FsqAXfZTI",
+      status: "insufficient",
+      outcome: "约 1,250 箱",
+      note: "字幕出现 coupon 惊呼，但没有载具名与明确交付表述。"
+    }),
+    Object.freeze({
+      videoId: "q1NpLfcs9Vc",
+      status: "duplicate-converted-only",
+      outcome: "约 1,000 箱 · 4 辆载具全部重复折算 100 万银狮",
+      note: "英语原声完整总结：Bong's P-38J-15、TOG II、MBR-2 M-34、Spitfire Mk IXc 均已拥有折算 100 万银狮；明确说 0 张载具兑换券，无逐项非重复交付事件。"
+    }),
+    Object.freeze({
+      videoId: "BOZgOhOMEEI",
+      status: "insufficient",
+      outcome: "约 1,000 箱 · F11F-1 与 HMS Renown 形态不明",
+      note: "俄语字幕：M1 卡宾/加兰德券为武器装饰，不计入；F11F-1 为其未拥有载具但券/库表述含混；结尾抱怨 60M SL 未获一张（载具）券，仅作方向性参考。"
     })
   ])
 });

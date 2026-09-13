@@ -2030,6 +2030,11 @@ function videoAuditStatusLabel(audit) {
   return {
     "screen-confirmed": "交付形态已核验",
     "vehicle-found-uncertain": "发现载具，但交付形态不明",
+    "transcript-confirmed": "字幕逐项核验交付形态",
+    "duplicate-converted-only": "仅重复折算记录，无券/库分流信息",
+    "collectibles-only": "仅装饰 / 贴花券，无载具交付",
+    "no-narration": "无解说或无字幕，无法核验",
+    insufficient: "证据不足，无法核验",
     unresolved: "交付形态未核验"
   }[String(audit?.status || "").toLowerCase()] || "待核验";
 }

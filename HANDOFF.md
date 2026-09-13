@@ -35,13 +35,12 @@
 
 - 浏览器缓存版本：`20260913-27`；git `master` 共 3 个提交（初始 → 补样本 → 交接文档）
 - 默认箱 = 军事生存套件（`military-survival-2026`），官方 62 辆车：IS-7 传奇大奖 + 14 辆仅直接入库 + 47 辆可券可库（mixed）
-- **严格交付样本（mixed-eligible scope）：10 直接入库 / 8 兑换券 = 18 个逐项核验事件，6 个独立来源组**；条件点估计 55.56% / 44.44%，兑换券 Wilson 95% 区间 24.56%–66.28%
+- **严格交付样本（mixed-eligible scope）：10 直接入库 / 7 兑换券 = 17 个逐项核验事件，5 个独立来源组**；条件点估计 58.8% / 41.2%，兑换券 Wilson 95% 区间 21.6%–64.0%
 - 严格来源组构成：
   | 来源组 | 直接入库 | 兑换券 | 证据 |
   | --- | --- | --- | --- |
   | Fanatical Freeman（约 3,400 箱，英文字幕） | 6 | 2 | transcript-confirmed |
   | wujek 2260（约 1,166 箱，波兰语字幕） | 0 | 3 | transcript-confirmed |
-  | NETIS Play（约 1,083 箱，俄语字幕） | 0 | 1 | transcript-confirmed |
   | 官方活动页评论（约 500 箱 / 约 250 箱，两条独立自报） | 3 | 2 | player-report |
   | 论坛 qpranger（约 600 箱；1 条为仅入库载具，不入 mixed scope） | 1 | 0 | forum-report |
 - 补充证据层：ThunderWar 2,141 箱 PBM-5A 直接入库（视频单帧）、510 箱统计图 F4D-1（单帧）等
@@ -57,28 +56,30 @@
 6. 所有统计由 `probability-profiles.js` 从台账自动计算，**代码里不许硬编码统计数字**（README 文字描述除外）
 7. 视频结论必须给出来源时间戳（研究笔记和 record.note 里），可复核
 
-## 6. 补样本的标准流程
+## 6. 补样本的标准流程（已工具化）
 
-1. 用 `.local-data/yt-dlp/bin/yt-dlp.exe` 下载视频自动字幕：
-   `yt-dlp.exe --cookies-from-browser firefox --skip-download --write-auto-subs --sub-langs "en.*,pl,ru,hu" --sub-format vtt -o "subs/%(id)s" <url>`
-   - YouTube 有机器人检测，匿名会被拒；`--cookies-from-browser` 需要浏览器 cookie。**Edge 运行中数据库被锁会失败，Firefox 可用**
-   - **必须优先拉原始语言轨**（pl/ru/hu…）：英语轨是机器翻译，载具名严重失真（HMSP、M1 Garant、nine coupons 之类的坑都踩过）
-2. 在原语言字幕里搜 coupon/kupon/купон/kupong + 载具名，带时间戳回看上下文，逐项确认交付形态 + 是否已拥有（重复转化）
-3. 核验通过 → 在 `sample-statistics.js` 的 `BOX_DELIVERY_EVIDENCE["military-survival-2026"]` 里加 `deliveryEvidenceRecord`：`statisticalRole: "strict"`、`scope: "mixed-eligible"`、独立 `independenceGroup`、note 写清时间戳证据与排除项
-4. 同步加 `BOX_VIDEO_AUDITS` 记录 + 更新对应 `youtubeSample` 条目的 `auditStatus` / `note`（状态标签映射在 `app.js` 的 `videoAuditStatusLabel` / `videoAuditMetadataLabel`，新状态必须补标签，否则页面显示"待核验"）
-5. `index.html` 升 `?v=` 版本号；对 `public/*.js` 全部跑 `node --check`
-6. 浏览器实测：开启 1 次 → 补给箱概率 → 「来源」页检查严格样本计数、10 条核验记录的标签无"待核验/未分级"字样；「兑换券 / 入库」页检查拆分面板
-7. 更新 README 交付拆分段落
+1. 拉字幕：`npm run research:fetch -- --registered`（或 `npm run research:fetch -- <视频ID>...`）
+   - 自动走 Firefox cookie、落到 `.local-data/subs/`；YouTube 有机器人检测，Edge 运行中会锁库失败，默认 firefox
+2. 扫描候选：`npm run research:scan -- [--box military-survival-2026] [视频ID...]`
+   - 输出 Markdown 报告到 `.local-data/research/`：载具名（含 F14 等短别名）+ 各语言「券/入库」关键词的带时间戳命中
+   - **报告只是候选**：已验证能召回全部人工核验事件（WZ141-1、F-14A、Maxim Gorky、F4D-1、AUBL/74、P-43A-1…），但会有短别名误报（如 Grant/gran、SDKFZ 系列互相碰撞），需人工回看上下文
+3. 人工逐条确认时间戳上下文 → 交付形态 + 是否已拥有（重复转化）+ 载具是否属于本箱奖池（I-29 事故的教训）
+4. 通过验证 → 在 `sample-statistics.js` 的 `BOX_DELIVERY_EVIDENCE["military-survival-2026"]` 里加 `deliveryEvidenceRecord`：`statisticalRole: "strict"`、`scope: "mixed-eligible"`、独立 `independenceGroup`、note 写清时间戳证据与排除项
+5. 同步加 `BOX_VIDEO_AUDITS` 记录 + 更新对应 `youtubeSample` 条目的 `auditStatus` / `note`（状态标签映射在 `app.js` 的 `videoAuditStatusLabel` / `videoAuditMetadataLabel`，新状态必须补标签，否则页面显示"待核验"）
+6. `npm test` —— 统计口径有回归锁（严格记录清单、聚合数、Wilson 区间），新增样本后测试会失败，按提示同步更新 tests/ 与 README 数字
+7. `npm run version:stamp` 升缓存版本号；浏览器实测（概率 → 来源页：严格样本计数、核验标签无"待核验"字样；兑换券 / 入库页拆分面板）
+8. 更新 README 交付拆分段落
 
 ## 7. 已完成 / 待办
 
-已完成：本地化（电脑+手机一套页面）、自定义爆率、券/库交付拆分统计、8,260 箱跨箱基线、27 条视频登记、18 个严格交付事件、来源分层展示、版本号管理。
+已完成：本地化（电脑+手机一套页面）、自定义爆率、券/库交付拆分统计、8,260 箱跨箱基线、27 条视频登记、严格交付事件台账、来源分层展示、统计引擎回归测试（`npm test`）、缓存版本号自动盖章（`npm run version:stamp`）、PWA（可安装/离线，`manifest.json` + `sw.js`，版本随盖章联动）、存档重命名/导出/导入/删除、多行本地排行榜、样本采集管线（`npm run research:fetch` / `research:scan`）。
 
 待办 / 可选方向：
-- 继续补逐项可核验的样本（当前样本仍偏少，区间 24.6%–66.3% 太宽；只有新增明确事件才能收窄）
+- 用管线继续补逐项可核验的新样本（当前区间 21.6%–64.0% 仍宽；采集完成后人工核验入库）
 - 关注后续新赛季箱子，新箱上架时同步 `delivery-rules.js` 与奖池定义
 - 已核验为"无解说/证据不足"的视频，若未来需要可人工看视频补单帧证据（进补充层）
-- 联网模式（ops/）可部署但冻结；PVP/raid 系统是从旧项目部分迁移的，未启用
+- 联网模式（ops/）可部署但冻结；启用前必修：admin 登录无限流、XFF 头可伪造绕过限流、logout 不失效 token、env.example 旧路径；worker 是只拉不存的空壳
+- styles.css 移动端 case-panel 规则存在多轮补丁叠加（720/760 双断点是有意设计），重构需配多宽度视觉回归
 
 ## 8. 环境与坑
 

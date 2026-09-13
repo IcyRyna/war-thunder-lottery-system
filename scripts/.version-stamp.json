@@ -1,7 +1,7 @@
 {
-  "version": "20260914-1",
+  "version": "20260914-3",
   "hashes": {
-    "app.js": "27722e207aaf58da7d1857c8adab175f860bd83d66e5da932d37669860792188",
+    "app.js": "f94bbc49ce5835046264416fc6afc623d2ae9e21367e5ff4ee682a7df7f54009",
     "assets/lucide.min.js": "3411692820cb8d47543f69496aa25fd603a358f4498046f41c508a5a3342210e",
     "collectible-images.js": "ac4eed944c79576e4b5d050fe73fa436044043c2e3ae603331a3a8c4d83f9cdb",
     "collectible-local-presentations.js": "185efacf83e2560ffe06e42d483b5d31141dbb35243f027bb38087c2a603a123",

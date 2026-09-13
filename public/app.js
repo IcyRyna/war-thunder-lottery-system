@@ -525,7 +525,7 @@ function openLeaderboard() {
   const totals = perSlot.reduce((acc, slot) => ({
     opened: acc.opened + slot.opened, spent: acc.spent + slot.spent, epic: acc.epic + slot.epic
   }), { opened: 0, spent: 0, epic: 0 });
-  const totalRow = [{ username: "全部存档合计", tag: "合计", ...totals, rate: totals.opened ? totals.epic / totals.opened : 0 }];
+  const totalRow = [{ username: "全部存档合计", tag: "", ...totals, rate: totals.opened ? totals.epic / totals.opened : 0 }];
   const shipmentPlayers = [...totalRow, ...perSlot].filter((row) => row.opened > 0);
   const ratePlayers = [...totalRow, ...perSlot.filter((row) => row.opened > 0)]
     .sort((a, b) => b.rate - a.rate || b.opened - a.opened);

@@ -3746,3 +3746,8 @@ button:focus-visible, a:focus-visible { outline: 2px solid #0067c0; outline-offs
 .open-controls .open-button:active,
 #openOneButton:active, #openTenButton:active { background: linear-gradient(180deg, #c99334, #8a651a); }
 #openOneButton small, #openTenButton small, .open-button small { color: rgba(255, 247, 224, 0.95) !important; }
+
+/* 官方版式纵向排版：箱子居上，名牌 → 包含物品 → 滑杆 → 金色按钮 一列居中 */
+.stage-box-banner { top: auto; bottom: 212px; }
+.open-controls { bottom: 14px; }
+.stage-status { top: 14px; bottom: auto; }

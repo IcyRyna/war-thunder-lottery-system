@@ -1,7 +1,7 @@
 {
-  "version": "20260914-17",
+  "version": "20260914-19",
   "hashes": {
-    "app.js": "f94bbc49ce5835046264416fc6afc623d2ae9e21367e5ff4ee682a7df7f54009",
+    "app.js": "622a36abdd9d2cb0a956d9cd6549bec7a599704842dae91b86cfc479a5cb374b",
     "assets/app-icon-180.png": "f797da78cb5e4d45770739bd7721b9233d0d2cff30fe2ee0b377c52ede23c2ef",
     "assets/app-icon-192.png": "1877185aae6ab8f3e3040ef23291e472f93b05ab72ec44f279f65ade91345142",
     "assets/app-icon-512.png": "4748fc6c11bce58de770cad6de5f550f3fea37808d068cb10c876282a6d7bbd5",
@@ -21,7 +21,7 @@
     "reward-runtime-policy.js": "bb6906693cec209aea0bd3d65b043672b3d5a02af42a8f7e046117002aef1e78",
     "sample-statistics.js": "127cff7d632c61ae27988e971c8bb07e40ef07d2faf704f118ef7cf0022c8e16",
     "seasonal-pools.js": "6f2dc04db6fd36022b72308e2eddbe31fea9947334a1ab07c9216f7c1e2eaa83",
-    "styles.css": "7432e6cc99b7e1cd4b2ae578f4c567c7e51229760efa9342121be37585160bd2",
+    "styles.css": "9e5f00520df2f2e47a301b3ee1e497d193e013208756e8e6cef781101e7991a1",
     "vehicle-images.js": "254499d6e771436dbce8b362c1cc8601e661f051a6e0afca84e58a813d9d199e"
   }
 }

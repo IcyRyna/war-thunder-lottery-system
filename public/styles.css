@@ -3559,10 +3559,10 @@ body::after {
 button:focus-visible, a:focus-visible { outline: 2px solid #0067c0; outline-offset: 3px; }
 
 /* 主开箱按钮（单开/批量）统一 Win11 蓝主操作样式 */
-#openOneButton, #openTenButton { background: #0067c0 !important; border-color: #0067c0 !important; color: #fff !important; }
-#openOneButton:hover, #openTenButton:hover { background: #1975c5 !important; border-color: #1975c5 !important; }
-#openOneButton:active, #openTenButton:active { background: #005fb8 !important; }
-#openOneButton small, #openTenButton small { color: rgba(255, 255, 255, 0.78) !important; }
+#openOneButton, #openTenButton { background: linear-gradient(180deg, #e3b04e 0%, #c99334 46%, #9d6f1e 100%) !important; border-color: #7c5a17 !important; color: #fff7e0 !important; }
+#openOneButton:hover, #openTenButton:hover { background: linear-gradient(180deg, #efc063 0%, #d3a03a 46%, #a87822 100%) !important; border-color: #8a651a !important; }
+#openOneButton:active, #openTenButton:active { background: linear-gradient(180deg, #c99334, #8a651a) !important; }
+#openOneButton small, #openTenButton small { color: rgba(255, 247, 224, 0.95) !important; }
 
 /* 舞台名牌：Win11 蓝底白字（防被其他规则覆盖） */
 .stage-box-banner { background: #0067c0 !important; border-color: #0067c0 !important; color: #ffffff !important; }
@@ -3668,3 +3668,81 @@ button:focus-visible, a:focus-visible { outline: 2px solid #0067c0; outline-offs
   width: auto;
   z-index: auto;
 }
+
+/* ===== 舞台区还原官方商店版式 ===== */
+/* 暗色氛围：舞台压深蓝黑渐变，聚拢视觉 */
+.stage {
+  --stage-scrim-top: rgba(9, 20, 34, 0.38);
+  --stage-scrim-mid: rgba(8, 18, 30, 0.42);
+  --stage-scrim-bottom: rgba(4, 10, 16, 0.88);
+}
+/* 控制区透明化：控件直接落在官方式暗色氛围上 */
+.open-controls {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border-radius: 0;
+  width: min(500px, calc(100% - 28px));
+  gap: 14px;
+  padding: 0 0 4px;
+}
+/* 缎带名牌：蓝缎带 + 绿色折角 + 右侧倒计时位 */
+.stage-box-banner {
+  background: linear-gradient(180deg, #2f7dd1 0%, #1f63b4 55%, #174a8c 100%);
+  border: 0;
+  border-radius: 3px;
+  clip-path: polygon(3% 0, 97% 0, 100% 50%, 97% 100%, 3% 100%, 0 50%);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
+}
+.stage-box-banner strong { color: #ffffff; font-weight: 700; }
+.stage-box-banner small { color: rgba(255, 255, 255, 0.92); font-weight: 600; }
+/* 包含物品 / 自定义爆率：官方式扁平白字（默认就含 ⓘ 图标） */
+.open-controls .stage-tools { gap: 22px; }
+.open-controls .stage-contains {
+  background: transparent;
+  border: 0;
+  color: #ffffff;
+  font-size: 13px;
+  min-height: 30px;
+}
+.open-controls .stage-contains svg { width: 16px; height: 16px; color: #ffffff; }
+.open-controls .stage-contains:hover { color: #9ecbff; }
+/* 滑杆行：官方深色细轨 */
+.open-controls .draw-count-control { gap: 9px; }
+.open-controls .draw-count-control button {
+  width: 30px; height: 30px;
+  color: #dfe6ec;
+  background: rgba(10, 22, 34, 0.65);
+  border: 1px solid rgba(160, 178, 190, 0.55);
+  border-radius: 3px;
+}
+.open-controls .draw-count-control button:hover { border-color: #9ecbff; color: #ffffff; }
+.open-controls #drawCountMax {
+  width: auto; padding: 0 10px;
+  color: #dfe6ec;
+  background: rgba(10, 22, 34, 0.65);
+  border: 1px solid rgba(160, 178, 190, 0.55);
+  border-radius: 3px;
+  font-size: 12.5px;
+}
+.open-controls .draw-count-control input[type="range"] { background: rgba(255, 255, 255, 0.28); }
+.open-controls .draw-count-control output { color: #ffffff; }
+/* 购买按钮：官方金色 */
+.open-controls .open-button,
+#openOneButton, #openTenButton {
+  background: linear-gradient(180deg, #e3b04e 0%, #c99334 46%, #9d6f1e 100%);
+  border: 1px solid #7c5a17;
+  color: #fff7e0;
+  border-radius: 3px;
+  box-shadow: inset 0 1px 0 rgba(255, 235, 177, 0.55), 0 8px 22px rgba(0, 0, 0, 0.35);
+}
+.open-controls .open-button:hover,
+#openOneButton:hover, #openTenButton:hover {
+  background: linear-gradient(180deg, #efc063 0%, #d3a03a 46%, #a87822 100%);
+  border-color: #8a651a;
+}
+.open-controls .open-button:active,
+#openOneButton:active, #openTenButton:active { background: linear-gradient(180deg, #c99334, #8a651a); }
+#openOneButton small, #openTenButton small, .open-button small { color: rgba(255, 247, 224, 0.95) !important; }

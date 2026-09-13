@@ -1782,7 +1782,7 @@ function updateDrawCountUI() {
   const cost = CONFIG.singleCost * count;
   if (el.drawCount && String(count) !== el.drawCount.value) el.drawCount.value = String(count);
   if (el.drawCountValue) el.drawCountValue.value = String(count);
-  if (el.selectedOpenLabel) el.selectedOpenLabel.textContent = `开启 ${count} 次`;
+  if (el.selectedOpenLabel) el.selectedOpenLabel.textContent = `购买并使用 x${count}`;
   if (el.selectedOpenCost) el.selectedOpenCost.textContent = nf.format(cost);
 }
 
@@ -2626,3 +2626,12 @@ if ("serviceWorker" in navigator && window.isSecureContext && /^https?:$/.test(l
     });
   });
 }
+
+// 「满值」：抽取次数一键拉满（官方商店同款）
+const drawCountMaxButton = $("#drawCountMax");
+drawCountMaxButton?.addEventListener("click", () => {
+  const slider = $("#drawCount");
+  if (!slider) return;
+  slider.value = slider.max;
+  slider.dispatchEvent(new Event("input", { bubbles: true }));
+});

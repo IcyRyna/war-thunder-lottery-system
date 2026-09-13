@@ -65,7 +65,7 @@ const watched = new Set();
 for (const rel of referenced) {
   if (/\.(js|css)$/i.test(rel)) watched.add(path.join(PUBLIC, rel));
 }
-for (const extra of ["manifest.json", "mobile-overrides.css"]) {
+for (const extra of ["manifest.json", "mobile-overrides.css", "assets/app-icon-192.png", "assets/app-icon-512.png", "assets/app-icon-maskable-512.png", "assets/app-icon-180.png"]) {
   const full = path.join(PUBLIC, extra);
   if (existsSync(full)) watched.add(full);
 }

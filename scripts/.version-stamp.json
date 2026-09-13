@@ -1,12 +1,16 @@
 {
-  "version": "20260914-3",
+  "version": "20260914-12",
   "hashes": {
     "app.js": "f94bbc49ce5835046264416fc6afc623d2ae9e21367e5ff4ee682a7df7f54009",
+    "assets/app-icon-180.png": "f797da78cb5e4d45770739bd7721b9233d0d2cff30fe2ee0b377c52ede23c2ef",
+    "assets/app-icon-192.png": "1877185aae6ab8f3e3040ef23291e472f93b05ab72ec44f279f65ade91345142",
+    "assets/app-icon-512.png": "4748fc6c11bce58de770cad6de5f550f3fea37808d068cb10c876282a6d7bbd5",
+    "assets/app-icon-maskable-512.png": "afb9a4063e10e9fb20939f7f9a63d765652f3e0642d8f4c05e96a3f14db95396",
     "assets/lucide.min.js": "3411692820cb8d47543f69496aa25fd603a358f4498046f41c508a5a3342210e",
     "collectible-images.js": "ac4eed944c79576e4b5d050fe73fa436044043c2e3ae603331a3a8c4d83f9cdb",
     "collectible-local-presentations.js": "185efacf83e2560ffe06e42d483b5d31141dbb35243f027bb38087c2a603a123",
     "delivery-rules.js": "53c52a2078965d442e7b54d176e12fde17dd20b21313ce95d6454c3a56bccf80",
-    "manifest.json": "3007115ec45d6e1d8b9b0e219d47a7ebb2294095035f3f420d94084a9293d5d9",
+    "manifest.json": "8bbacf11fe6f1e657cf189db5dbda2dc16bdd89f0b37854532d83c62e482e0d8",
     "mobile-overrides.css": "cefb501b3358cdc30b79534f17512d5f019c36d7dd079a0b2cfb1ed343bf41ec",
     "official-reward-names.js": "ed622a74be02bc80859550b9342d1d945d0e2ccdff9722824f72be608ebabdef",
     "pools.js": "8063f01d147a4730b513a15d5a542351289ce7288b5e832973947b3b2d1c5466",
@@ -17,7 +21,7 @@
     "reward-runtime-policy.js": "bb6906693cec209aea0bd3d65b043672b3d5a02af42a8f7e046117002aef1e78",
     "sample-statistics.js": "127cff7d632c61ae27988e971c8bb07e40ef07d2faf704f118ef7cf0022c8e16",
     "seasonal-pools.js": "6f2dc04db6fd36022b72308e2eddbe31fea9947334a1ab07c9216f7c1e2eaa83",
-    "styles.css": "3f8480cacd169c70b2af3c4b6398004c3eb0c23a56838d6b43276e695ed1b2b1",
+    "styles.css": "8677348aa9fa5ec42b8b368598aff9db3c98f14d621bcb7452ba0621382dbbd7",
     "vehicle-images.js": "254499d6e771436dbce8b362c1cc8601e661f051a6e0afca84e58a813d9d199e"
   }
 }

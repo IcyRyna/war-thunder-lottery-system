@@ -503,7 +503,8 @@ function displayPlayerName(player) { return player.username || "玩家"; }
 function leaderboardRow(player, index, mode) {
   const metric = mode === "rate" ? `${(player.rate * 100).toFixed(2)}%` : `${nf.format(player.epic)} 件`;
   const detail = mode === "rate" ? `史诗+ ${nf.format(player.epic)} / 开启 ${nf.format(player.opened)}` : `投入 ${nf.format(player.spent)} 银狮`;
-  return `<li><b>${index + 1}</b><span><strong>${escapeHtml(displayPlayerName(player))}</strong><small>${detail}</small></span><em>${metric}</em></li>`;
+  const tag = player.tag ? `<em class="leaderboard-tag">${escapeHtml(player.tag)}</em>` : "";
+  return `<li><b>${index + 1}</b><span><strong>${escapeHtml(displayPlayerName(player))}${tag}</strong><small>${detail}</small></span><em>${metric}</em></li>`;
 }
 
 function renderLeaderboardList(element, players, mode) {
@@ -512,10 +513,24 @@ function renderLeaderboardList(element, players, mode) {
 
 function openLeaderboard() {
   openModal("leaderboardModal");
-  const stats = leaderboardStats();
-  const player = [{ username: "本地玩家", opened: stats.opened, spent: stats.spent, epic: stats.epic, rate: stats.opened ? stats.epic / stats.opened : 0 }];
-  renderLeaderboardList(el.shipmentLeaderboard, player, "shipment");
-  renderLeaderboardList(el.rateLeaderboard, player, "rate");
+  // 每个存档一行，附一行全部存档合计；两张榜都按各自指标排序
+  const collection = loadSaveCollection();
+  const activeId = activeSaveId(collection);
+  const perSlot = Object.values(collection.slots).map((slot) => {
+    const opened = Math.max(0, Number(slot.state?.totalOpened) || 0);
+    const spent = Math.max(0, Number(slot.state?.totalSpent) || 0);
+    const epic = Math.max(0, Number(slot.state?.epicOrBetter) || 0);
+    return { username: slot.name, tag: slot.id === activeId ? "当前" : "", opened, spent, epic, rate: opened ? epic / opened : 0 };
+  });
+  const totals = perSlot.reduce((acc, slot) => ({
+    opened: acc.opened + slot.opened, spent: acc.spent + slot.spent, epic: acc.epic + slot.epic
+  }), { opened: 0, spent: 0, epic: 0 });
+  const totalRow = [{ username: "全部存档合计", tag: "合计", ...totals, rate: totals.opened ? totals.epic / totals.opened : 0 }];
+  const shipmentPlayers = [...totalRow, ...perSlot].filter((row) => row.opened > 0);
+  const ratePlayers = [...totalRow, ...perSlot.filter((row) => row.opened > 0)]
+    .sort((a, b) => b.rate - a.rate || b.opened - a.opened);
+  renderLeaderboardList(el.shipmentLeaderboard, shipmentPlayers, "shipment");
+  renderLeaderboardList(el.rateLeaderboard, ratePlayers, "rate");
 }
 
 function initialState() {
@@ -592,15 +607,145 @@ function writeActiveSave(nextState) {
   persistSaveCollection(collection);
 }
 
+let renamingSaveId = null;
+let armedDeleteSaveId = null;
+
 function renderSaveSlots() {
   if (!el.saveSlots) return;
   const collection = loadSaveCollection();
   const activeId = activeSaveId(collection);
   const slots = Object.values(collection.slots).sort((a, b) => a.id.localeCompare(b.id));
-  el.saveSlots.innerHTML = slots.map((slot) => `<button class="save-slot${slot.id === activeId ? " active" : ""}" type="button" data-save-slot="${escapeHtml(slot.id)}"><span><strong>${escapeHtml(slot.name)}</strong><small>已开启 ${nf.format(Number(slot.state?.totalOpened) || 0)} 次</small></span>${slot.id === activeId ? '<i data-lucide="check"></i>' : ""}</button>`).join("");
+  el.saveSlots.innerHTML = slots.map((slot) => {
+    const isActive = slot.id === activeId;
+    const actions = `
+      <div class="save-slot-actions">
+        <button class="save-slot-action" type="button" data-save-rename="${escapeHtml(slot.id)}" title="重命名" aria-label="重命名"><i data-lucide="pencil"></i></button>
+        <button class="save-slot-action" type="button" data-save-export="${escapeHtml(slot.id)}" title="导出" aria-label="导出"><i data-lucide="download"></i></button>
+        <button class="save-slot-action danger${armedDeleteSaveId === slot.id ? " armed" : ""}" type="button" data-save-delete="${escapeHtml(slot.id)}" title="${armedDeleteSaveId === slot.id ? "再次点击确认删除" : "删除"}" aria-label="删除"><i data-lucide="trash-2"></i></button>
+      </div>`;
+    const nameBlock = renamingSaveId === slot.id
+      ? `<span class="save-rename"><input type="text" id="saveRenameInput" maxlength="24" value="${escapeHtml(slot.name)}" aria-label="存档名称"><button class="save-slot-action" type="button" data-save-rename-confirm="${escapeHtml(slot.id)}" title="确定"><i data-lucide="check"></i></button><button class="save-slot-action" type="button" data-save-rename-cancel title="取消"><i data-lucide="x"></i></button></span>`
+      : `<strong>${escapeHtml(slot.name)}</strong><small>已开启 ${nf.format(Number(slot.state?.totalOpened) || 0)} 次</small>`;
+    return `<div class="save-slot-row">
+      <button class="save-slot${isActive ? " active" : ""}" type="button" data-save-slot="${escapeHtml(slot.id)}"><span>${nameBlock}</span>${isActive ? '<i data-lucide="check"></i>' : ""}</button>
+      ${actions}
+    </div>`;
+  }).join("");
   el.createSaveButton.disabled = slots.length >= CONFIG.maxSaves;
   el.createSaveButton.textContent = slots.length >= CONFIG.maxSaves ? `最多 ${CONFIG.maxSaves} 个存档` : "新建存档";
   refreshIcons();
+  const renameInput = $("#saveRenameInput");
+  if (renameInput) {
+    renameInput.focus();
+    renameInput.select();
+  }
+}
+
+function renameSave(id) {
+  renamingSaveId = id;
+  armedDeleteSaveId = null;
+  renderSaveSlots();
+}
+
+function confirmRenameSave(id) {
+  const input = $("#saveRenameInput");
+  const name = String(input?.value || "").trim().slice(0, 24);
+  if (!name) {
+    showToast("存档名不能为空");
+    return;
+  }
+  const collection = loadSaveCollection();
+  if (!collection.slots[id]) return;
+  collection.slots[id] = { ...collection.slots[id], name, updatedAt: Date.now() };
+  persistSaveCollection(collection);
+  renamingSaveId = null;
+  renderSaveSlots();
+  renderDashboard();
+  showToast(`已重命名为 ${name}`);
+}
+
+function deleteSave(id) {
+  if (isOpening) return;
+  const collection = loadSaveCollection();
+  if (!collection.slots[id]) return;
+  if (Object.keys(collection.slots).length <= 1) {
+    showToast("至少保留一个存档");
+    return;
+  }
+  if (armedDeleteSaveId !== id) {
+    armedDeleteSaveId = id;
+    renderSaveSlots();
+    return;
+  }
+  const name = collection.slots[id].name;
+  delete collection.slots[id];
+  armedDeleteSaveId = null;
+  renamingSaveId = null;
+  if (activeSaveId(collection) === id) {
+    const nextId = Object.keys(collection.slots).sort((a, b) => a.localeCompare(b))[0];
+    collection.activeId = nextId;
+    persistSaveCollection(collection);
+    state = loadState();
+    warehouseFilter = "all";
+    renderSelectedBox(); renderDashboard(); renderLootPreview();
+  } else {
+    persistSaveCollection(collection);
+  }
+  renderSaveSlots();
+  showToast(`已删除 ${name}`);
+}
+
+function exportSave(id) {
+  const collection = loadSaveCollection();
+  const slot = collection.slots[id];
+  if (!slot) return;
+  const payload = {
+    app: "war-thunder-silver-box-lottery",
+    format: 1,
+    exportedAt: new Date().toISOString(),
+    slot: { name: slot.name, state: slot.state }
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = `${slot.name.replace(/[\\/:*?"<>|]/g, "_") || "存档"}-${new Date().toISOString().slice(0, 10)}.json`;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+  showToast("存档已导出");
+}
+
+function importSave(file) {
+  if (isOpening) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const parsed = JSON.parse(String(reader.result));
+      const importedState = parsed?.slot?.state;
+      if (parsed?.app !== "war-thunder-silver-box-lottery" || !importedState || typeof importedState !== "object" || Array.isArray(importedState)) {
+        showToast("不是有效的存档文件");
+        return;
+      }
+      const collection = loadSaveCollection();
+      if (Object.keys(collection.slots).length >= CONFIG.maxSaves) {
+        showToast(`最多 ${CONFIG.maxSaves} 个存档，请先删除后再导入`);
+        return;
+      }
+      let number = 1;
+      while (collection.slots[`save-${number}`]) number += 1;
+      const id = `save-${number}`;
+      const name = String(parsed.slot?.name || `导入 ${number}`).trim().slice(0, 24) || `导入 ${number}`;
+      collection.slots[id] = { id, name, updatedAt: Date.now(), state: importedState };
+      persistSaveCollection(collection);
+      renderSaveSlots();
+      showToast(`已导入 ${name}，切换后生效`);
+    } catch {
+      showToast("存档文件解析失败");
+    }
+  };
+  reader.readAsText(file);
 }
 
 function switchSave(id) {
@@ -1513,17 +1658,17 @@ function renderSelectedBox() {
 
 function itemVisualMarkup(item, extraClass = "") {
   if (item.orderIcon) {
-    return `<span class="reward-layered-icon order-art ${extraClass}" role="img" aria-label="${escapeHtml(item.name || "作战指令")}"><img class="layer-base" src="assets/official-orders/items_orders_bg.png" alt=""><img class="layer-order-mark" src="assets/${escapeHtml(item.orderIcon)}" alt=""></span>`;
+    return `<span class="reward-layered-icon order-art ${extraClass}" role="img" aria-label="${escapeHtml(item.name || "作战指令")}"><img class="layer-base" loading="lazy" decoding="async" src="assets/official-orders/items_orders_bg.png" alt=""><img class="layer-order-mark" loading="lazy" decoding="async" src="assets/${escapeHtml(item.orderIcon)}" alt=""></span>`;
   }
   if (item.wagerIcon) {
     const count = Number.isFinite(Number(item.wagerCount)) && Number(item.wagerCount) > 1 ? `<b class="wager-count">${Math.floor(Number(item.wagerCount))}</b>` : "";
-    return `<span class="reward-layered-icon wager-art ${extraClass}" role="img" aria-label="${escapeHtml(item.name || "任务合同")}"><img class="layer-base" src="assets/official-wagers/wager_background.png" alt=""><img class="layer-wager-lion" src="assets/official-wagers/item_type_warpoints.svg" alt=""><img class="layer-wager-mark" src="assets/${escapeHtml(item.wagerIcon)}" alt="">${count}</span>`;
+    return `<span class="reward-layered-icon wager-art ${extraClass}" role="img" aria-label="${escapeHtml(item.name || "任务合同")}"><img class="layer-base" loading="lazy" decoding="async" src="assets/official-wagers/wager_background.png" alt=""><img class="layer-wager-lion" loading="lazy" decoding="async" src="assets/official-wagers/item_type_warpoints.svg" alt=""><img class="layer-wager-mark" loading="lazy" decoding="async" src="assets/${escapeHtml(item.wagerIcon)}" alt="">${count}</span>`;
   }
   if (item.boosterType && Number.isFinite(Number(item.boosterPercent))) {
     const type = item.boosterType === "sl" ? "sl" : "rp";
     const percent = Math.max(0, Math.floor(Number(item.boosterPercent)));
     const raster = boosterArtPath(type, percent);
-    return `<img class="contain booster-card-raster ${extraClass}" src="assets/${raster}" alt="${escapeHtml(item.name || `${percent}% Booster`)}" data-reward-type="consumable" data-reward-image-class="${escapeHtml(extraClass)}" onerror="window.WTRewardImageError(this)">`;
+    return `<img loading="lazy" decoding="async" class="contain booster-card-raster ${extraClass}" src="assets/${raster}" alt="${escapeHtml(item.name || `${percent}% Booster`)}" data-reward-type="consumable" data-reward-image-class="${escapeHtml(extraClass)}" onerror="window.WTRewardImageError(this)">`;
   }
   if (item.poolSummary) {
     const label = POOL_LABELS[item.poolKey] || "官方奖池";
@@ -1545,7 +1690,7 @@ function itemVisualMarkup(item, extraClass = "") {
     : resolvedImage;
   if (!resolvedImage) return archivedRewardArtMarkup(item, extraClass);
   const src = String(image).startsWith("data:") ? image : `assets/${image}`;
-  return `<img class="${item.fit || "cover"} ${extraClass}" src="${src}" alt="${escapeHtml(item.name || "")}" data-reward-type="${escapeHtml(rewardArtKind(item))}" data-reward-image-class="${escapeHtml(extraClass)}" onerror="window.WTRewardImageError(this)">`;
+  return `<img loading="lazy" decoding="async" class="${item.fit || "cover"} ${extraClass}" src="${src}" alt="${escapeHtml(item.name || "")}" data-reward-type="${escapeHtml(rewardArtKind(item))}" data-reward-image-class="${escapeHtml(extraClass)}" onerror="window.WTRewardImageError(this)">`;
 }
 
 function rewardResultText(reward, isSilver) {
@@ -2410,8 +2555,32 @@ $("#historyButton").addEventListener("click", () => { renderHistory(); openModal
 el.warehouseTopButton.addEventListener("click", () => { renderHistory(); openModal("historyModal"); });
 el.savesButton.addEventListener("click", () => { renderSaveSlots(); openModal("savesModal"); });
 el.leaderboardButton.addEventListener("click", openLeaderboard);
-el.saveSlots.addEventListener("click", (event) => { const slot = event.target.closest("[data-save-slot]"); if (slot) switchSave(slot.dataset.saveSlot); });
+el.saveSlots.addEventListener("click", (event) => {
+  const renameConfirm = event.target.closest("[data-save-rename-confirm]");
+  if (renameConfirm) { confirmRenameSave(renameConfirm.dataset.saveRenameConfirm); return; }
+  if (event.target.closest("[data-save-rename-cancel]")) { renamingSaveId = null; renderSaveSlots(); return; }
+  const rename = event.target.closest("[data-save-rename]");
+  if (rename) { renameSave(rename.dataset.saveRename); return; }
+  const exporter = event.target.closest("[data-save-export]");
+  if (exporter) { exportSave(exporter.dataset.saveExport); return; }
+  const deleter = event.target.closest("[data-save-delete]");
+  if (deleter) { deleteSave(deleter.dataset.saveDelete); return; }
+  const slot = event.target.closest("[data-save-slot]");
+  if (slot) switchSave(slot.dataset.saveSlot);
+});
+el.saveSlots.addEventListener("keydown", (event) => {
+  if (event.key === "Enter" && event.target.id === "saveRenameInput") {
+    event.preventDefault();
+    confirmRenameSave(renamingSaveId);
+  }
+});
 el.createSaveButton.addEventListener("click", createSave);
+$("#importSaveButton")?.addEventListener("click", () => $("#importSaveFile")?.click());
+$("#importSaveFile")?.addEventListener("change", (event) => {
+  const file = event.target.files?.[0];
+  if (file) importSave(file);
+  event.target.value = "";
+});
   el.balanceButton.addEventListener("click", openBalanceEditor);
   el.saveBalanceButton.addEventListener("click", saveBalance);
   el.customOddsEnabled?.addEventListener("input", updateCustomOddsTotal);
@@ -2448,3 +2617,12 @@ document.addEventListener("keydown", (event) => { if (event.key === "Escape") { 
 window.addEventListener("resize", () => { if (!mobileViewport()) closeMobileOverlays(); });
 
 renderSelectedBox(); renderDashboard(); renderSaveSlots(); refreshIcons(); updateMobileOverlayState();
+
+// PWA：本地 service worker 提供离线缓存与可安装能力（file:// 或非安全上下文跳过）
+if ("serviceWorker" in navigator && window.isSecureContext && /^https?:$/.test(location.protocol)) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("sw.js").catch((error) => {
+      console.warn("Service worker 注册失败（不影响本地游玩）", error);
+    });
+  });
+}

@@ -59,12 +59,13 @@ while ((match = refRe.exec(html)) !== null) {
   referenced.push(target);
 }
 
-// 2. 参与版本号监测的文件：index.html 引用的 js/css + sw.js / manifest.json / mobile-overrides.css
+// 2. 参与版本号监测的文件：index.html 引用的 js/css + manifest.json / mobile-overrides.css
+//    （index.html 与 sw.js 是盖章产物，不参与指纹，否则会自激循环）
 const watched = new Set();
 for (const rel of referenced) {
   if (/\.(js|css)$/i.test(rel)) watched.add(path.join(PUBLIC, rel));
 }
-for (const extra of ["sw.js", "manifest.json", "mobile-overrides.css"]) {
+for (const extra of ["manifest.json", "mobile-overrides.css"]) {
   const full = path.join(PUBLIC, extra);
   if (existsSync(full)) watched.add(full);
 }
@@ -125,11 +126,28 @@ if (!checkOnly) {
   });
   writeFileSync(INDEX, out);
 
-  // 5. 同步 service worker 的缓存版本
+  // 5. 同步 service worker 的缓存版本与 PRECACHE 清单
   if (existsSync(SW_FILE)) {
-    const sw = readFileSync(SW_FILE, "utf8");
-    const updated = sw.replace(/const CACHE_VERSION = "[^"]*";/, `const CACHE_VERSION = "${version}";`);
-    if (updated !== sw) writeFileSync(SW_FILE, updated);
+    let sw = readFileSync(SW_FILE, "utf8");
+    sw = sw.replace(/const CACHE_VERSION = "[^"]*";/, `const CACHE_VERSION = "${version}";`);
+    const versionedRefs = referenced
+      .filter((rel) => /\.(js|css)$/i.test(rel))
+      .map((rel) => `  "./${rel}?v=${version}"`);
+    const precacheList = [
+      '  "./"',
+      '  "./index.html"',
+      '  "./manifest.json"',
+      ...versionedRefs,
+      '  "./assets/war-thunder-logo.svg"',
+      '  "./assets/app-icon-192.png"',
+      '  "./assets/app-icon-512.png"',
+      '  "./assets/app-icon-maskable-512.png"'
+    ].join(",\n");
+    sw = sw.replace(
+      /\/\* PRECACHE-BEGIN[\s\S]*?\/\* PRECACHE-END \*\/\n/,
+      `/* PRECACHE-BEGIN（由 stamp-version.mjs 依据 index.html 自动重写） */\nconst PRECACHE = [\n${precacheList}\n];\n/* PRECACHE-END */\n`
+    );
+    writeFileSync(SW_FILE, sw);
   }
 
   writeFileSync(STATE_FILE, `${JSON.stringify({ version, hashes }, null, 2)}\n`);

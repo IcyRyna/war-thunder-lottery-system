@@ -565,7 +565,7 @@ window.BOX_SAMPLE_STATS = Object.freeze({
   }),
   "military-survival-2026": Object.freeze({
     targetBoxes: 100000,
-    researchNote: "已登记 27 条当前箱公开视频，标题/花费可覆盖至少 22,504 箱；其中约 3,400 箱与约 1,166 箱两条长视频已用原始语言自动字幕逐项核验（8 个 + 3 个载具交付事件），约 1,083 箱视频核验出 1 个 I-29 兑换券事件。另有 510 箱完整分类统计图、约 1,300 箱载具汇总和官方活动页评论记录。已拥有的载具开箱后一律折算 100 万银狮且无券（多个来源交叉确认），此类重复转化不用于券 / 入库分流。公开视频覆盖量不是逐箱分类分母，载具交付比例只使用明确且去重的券 / 入库结果。公开样本仍未达到 100,000 箱，不能当作官方概率。",
+    researchNote: "已登记 27 条当前箱公开视频，标题/花费可覆盖至少 22,504 箱；其中约 3,400 箱与约 1,166 箱两条长视频已用原始语言自动字幕逐项核验（8 个 + 3 个载具交付事件）。另有 510 箱完整分类统计图、约 1,300 箱载具汇总和官方活动页评论记录。已拥有的载具开箱后一律折算 100 万银狮且无券（多个来源交叉确认），此类重复转化不用于券 / 入库分流。所有逐项事件都核对过本箱奖池（62 辆 = 21 新载具 + 旅行箱 41 辆）：NETIS Play 视频中的 И-29 兑换券因 I-29 不在本箱奖池而被剔除。公开视频覆盖量不是逐箱分类分母，载具交付比例只使用明确且去重的券 / 入库结果。公开样本仍未达到 100,000 箱，不能当作官方概率。",
     resultSheet: resultSheet(
       510,
       "社区完整统计图（510 箱）",
@@ -647,8 +647,7 @@ window.BOX_SAMPLE_STATS = Object.freeze({
       youtubeSample("enQG5eGnBWs", "Opened New Cases for 65 Million in War Thunder", "NETIS Play", 1083, {
         boxCountType: "silver-spend-derived",
         boxCountSource: "标题银狮花费 ÷ 60,000 SL/箱，向下取整",
-        auditStatus: "transcript-confirmed",
-        note: "65,000,000 SL 折算为至少 1,083 箱；俄语字幕已逐项核验 1 个 I-29 兑换券事件。"
+        note: "65,000,000 SL 折算为至少 1,083 箱；字幕中的 И-29 兑换券不属本箱奖池（I-29 属龙年/蛇年/马蹄袋箱），事件无法归属本箱，已剔除。"
       }),
       youtubeSample("tlhf1t7d_Ew", "Opened New Cases for 19 Million in War Thunder", "ZobelmannWT", 316, {
         boxCountType: "silver-spend-derived",
@@ -989,24 +988,6 @@ window.BOX_DELIVERY_EVIDENCE = Object.freeze({
       dedupeKey: "military-video-wujek-1166"
     }),
     deliveryEvidenceRecord({
-      id: "military-video-netis-1083",
-      sourceLabel: "公开视频 · NETIS Play（约 1,083 箱标题覆盖）",
-      source: "https://www.youtube.com/watch?v=enQG5eGnBWs",
-      sampleBoxes: 1083,
-      boxCountType: "silver-spend-derived",
-      outcomes: [
-        { vehicle: "I-29", form: "coupon", scope: "mixed-eligible" }
-      ],
-      status: "transcript-confirmed",
-      evidenceLevel: "video-transcript",
-      exhaustive: false,
-      scope: "mixed-eligible",
-      statisticalRole: "strict",
-      independenceGroup: "military-video-netis-1083",
-      note: "俄语原始自动字幕核对：6:58-7:07 逐项说出 И-29（I-29）兑换券。视频其余 coupon 提及为头像页与贴花券，不计入载具交付。",
-      dedupeKey: "military-video-netis-1083"
-    }),
-    deliveryEvidenceRecord({
       id: "military-comment-500",
       sourceLabel: "官方活动页评论 · 玩家自报（约 500 箱）",
       source: "https://warthunder.com/en/news/10186-special-the-military-survival-kit-en",
@@ -1133,9 +1114,9 @@ window.BOX_VIDEO_AUDITS = Object.freeze({
     }),
     Object.freeze({
       videoId: "enQG5eGnBWs",
-      status: "transcript-confirmed",
-      outcome: "I-29 · 兑换券",
-      note: "俄语字幕核验 1 张 I-29 兑换券；其余为贴花/头像券。"
+      status: "out-of-pool",
+      outcome: "И-29 兑换券 · 不属本箱奖池",
+      note: "俄语字幕确实核验出 И-29 兑换券，但 I-29 只在龙年/蛇年/马蹄袋箱奖池，无法由军事生存套件开出；事件已从严格样本剔除，该视频是否开过本箱也存疑。"
     }),
     Object.freeze({
       videoId: "W-9aA-B-fK4",

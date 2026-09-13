@@ -3,7 +3,6 @@
 const CONFIG = Object.freeze({
   startingBalance: 10_000_000,
   singleCost: 60_000,
-  tenCost: 600_000,
   storageKey: "silver-lions-seasonal-boxes-v3",
   legacyStorageKey: "silver-lions-seasonal-boxes-v2",
   savesStorageKey: "silver-lions-seasonal-boxes-saves-v1",
@@ -22,7 +21,6 @@ const BOXES = Object.freeze([
     iconVersion: "4b4a430a49a30d5c",
     background: "dragon-bg.jpg",
     source: "https://warthunder.com/en/news/8719-special-the-dragon-box-en",
-    vehicleImage: "dragon-vehicle.jpg",
     featured: [
       ["狼头贴花", "dragon-wolf.png"], ["PIAT 装饰", "dragon-piat.png"],
       ["诺曼·施瓦茨科普夫头像", "dragon-icon.png"], ["英军征兵海报贴花", "british-poster.png"]
@@ -38,7 +36,6 @@ const BOXES = Object.freeze([
     iconVersion: "ce6e1fdef2409499",
     background: "toolbox-bg.jpg",
     source: "https://warthunder.com/en/news/8843-the-toolbox-en",
-    vehicleImage: "toolbox-vehicle.jpg",
     jackpot: "Object 279",
     featured: [
       ["黑色四旋翼装饰", "toolbox-quad.png"], ["Tigers 车手头像", "toolbox-icon.png"],
@@ -55,7 +52,6 @@ const BOXES = Object.freeze([
     iconVersion: "1826e7498556dcb1",
     background: "travel-bg.jpg",
     source: "https://warthunder.com/en/news/9015-special-the-travel-suitcase-en",
-    vehicleImage: "travel-vehicle.jpg",
     jackpot: "IS-7",
     featured: [
       ["冲浪贴花", "travel-surf.png"], ["法国第 11 伞兵旅徽章", "travel-parachute.png"],
@@ -72,7 +68,6 @@ const BOXES = Object.freeze([
     iconVersion: "9a86c0b6ae492d7e",
     background: "snow-bg.jpg",
     source: "https://warthunder.com/en/news/9289-event-the-snow-globe-for-silver-lions-en",
-    vehicleImage: "snow-vehicle.png",
     jackpot: "Type 62 (USSR)",
     featured: [
       ["圣诞树标记贴花", "snow-marks.png"], ["Snowboarder 头像", "snow-icon.png"],
@@ -89,7 +84,6 @@ const BOXES = Object.freeze([
     iconVersion: "37129fea2859d87b",
     background: "box-bg.jpg",
     source: "https://warthunder.com/en/news/9347-special-the-snake-box-en",
-    vehicleImage: "dragon-vehicle.jpg",
     featured: [
       ["旅行留声机装饰", "gramophone.png"], ["狼头贴花", "dragon-wolf.png"],
       ["诺曼·施瓦茨科普夫头像", "dragon-icon.png"], ["英军征兵海报贴花", "british-poster.png"]
@@ -105,7 +99,6 @@ const BOXES = Object.freeze([
     iconVersion: "66ff811ad4f6e2f8",
     background: "infantry-box.jpg",
     source: "https://warthunder.com/en/news/9463-special-the-infantry-backpack-en",
-    vehicleImage: "infantry-vehicle.jpg",
     jackpot: "Object 279",
     featured: [["驾驶员头像", "infantry-driver.png"], ["金属火焰装饰", "infantry-flame.png"], ["Bad Turn 贴花", "toolbox-decal.png"], ["步兵背包", "infantry-box.png"]],
     vehicles: ["Object 292", "Jaguar IS", "SMS Baden", "PLZ83-130", "LOSAT", "F-100F (China)", "IJN Kurama", "Ki-48-II otsu", "QN506", "A-7K", "Shcherbakov", "AMD.35 (SA35)", "Alecto I", "USS Davis", "Kfir C.2", "T-72M2 Moderna", "Pо-2М", "SMS Ostfriesland", "Jaguar E", "CCVL", "SU-76D", "JDS Yūgure (DD-184)", "F-4F Early (Germany)", "XM8", "Pbil m/40", "HMS Mohawk", "F-5A", "PT-16/T14 mod.", "Sd.Kfz.234/1", "SGB Grey Goose", "AU-1", "Object 279", "Sd.Kfz.251/10", "Lübeck", "BI", "Merkava Mk.3D (USA)", "I-180S", "MPK Pr.122bis", "VFW", "Ju 388 J", "HMS Tiger", "Merkava Mk.1 (USA)", "MBK-161 early", "H-34", "VT1-2", "Tiger (Germany)", "Kingcobra (USA)"]
@@ -119,7 +112,6 @@ const BOXES = Object.freeze([
     iconVersion: "b5368d6836f67ec9",
     background: "watermelon-box.jpg",
     source: "https://warthunder.com/en/news/9628-special-the-explosive-watermelon-en",
-    vehicleImage: "watermelon-vehicle.jpg",
     jackpot: "IS-7",
     featured: [["夏季活动图标", "watermelon-icon.png"], ["火焰贴花", "watermelon-decal.png"], ["爆破装饰", "assault-rifle.png"], ["爆炸西瓜", "watermelon-icon.png"]],
     vehicles: ["F-14A IRIAF", "Alcione", "Churchill AVRE Petard", "Pz.Sp.Wg.P204(f) KwK", "CT-CV 105HP", "Su-25BM", "HMS Renown", "Zrinyi I", "F4D-1", "Leopard 2AV", "IJN Haruna", "Buccaneer S.1", "VL Myrsky II", "BMD-4", "Ka-Chi", "RN Aviere", "Bussard", "F11F-1", "Ar 196 A-3", "C2A1", "Ikv 73", "Maxim Gorky", "Freccia P-493", "BT-7A (F-32)", "HMS Spey", "Bf 110 C-6", "AUBL/74 HVG", "IJN Yuudachi", "P-59A", "FJ-4B VMF-232", "Martlet Mk IV (Britain)", "Sd.Kfz.234/3", "IS-7", "Т-34E", "P-43A-1", "Ki-94-II", "Sd.Kfz.234/4", "Phòng không T-34 (USSR)", "F7F-3", "Fw 189 A-1", "KV-220", "Grant I", "P-63A-10 (USSR)", "KV-IB (Germany)"]
@@ -133,7 +125,6 @@ const BOXES = Object.freeze([
     iconVersion: "4cbef6de4612fdfb",
     background: "cupcake-box.jpg",
     source: "https://warthunder.com/en/news/9863-event-the-festive-cupcake-for-silver-lions-en",
-    vehicleImage: "cupcake-vehicle.jpg",
     featured: [["冬季活动图标", "cupcake-icon.png"], ["Powder Day 贴花", "cupcake-decal.png"], ["圣诞树标记", "snow-marks.png"], ["节日纸杯蛋糕", "cupcake-icon.png"]],
     vehicles: ["T-80UD/BE", "Kfir C.10", "IJN Kirishima", "M.B.151C.1", "Mirage 2000C-S4", "Vilkas", "USS Mississippi", "J9 Early", "Tornado IDS MFG", "T-80UM2", "USS Newport News", "Late 298D", "MiG-23MF (Germany)", "C. 202D", "AGS", "A.C.I", "IJN Hayanami", "MPK Pr.201K", "MiG-21PFM", "Ro.57 Quadriarma", "Class 3 (P)", "E.B.R. (1954)", "USS Baltimore", "Type K-8 No.13", "TIS MA", "J6K1", "Merkava Mk.2B (USA)", "QF 3.7 Ram", "Jaguar", "PT-811", "Fw 190 C", "M.B.152C1", "T30", "SU-85A", "PBM-3 “Mariner”", "Leningrad", "P-40C", "NC.900", "Ersatz M10", "AEC Mk II", "Me 262 A-2a", "Ki-21-I hei", "LVT(A)(4) ZIS-2 (USA)", "Type 62 (USSR)", "P-63C-5 (USSR)", "VK 45.01 (P)", "M8A1 GMC", "I-301"]
   },
@@ -146,7 +137,6 @@ const BOXES = Object.freeze([
     iconVersion: "d35d750d699ac266",
     background: "horseshoe-box.jpg",
     source: "https://warthunder.com/en/news/9899-special-the-horseshoe-pouch-en",
-    vehicleImage: "horseshoe-vehicle.jpg",
     featured: [["马蹄袋图标", "horseshoe-icon.png"], ["Jaws 贴花", "horseshoe-decal.png"], ["Gladius 装饰", "dragon-piat.png"], ["马蹄袋", "horseshoe-icon.png"]],
     vehicles: ["M46 (France)", "SB2C-5 (Japan)", "Le Triomphant", "IL-8 (1944)", "M551(76)", "Pr.183 BM-21", "Bf 109 F-4 (Italy)", "AMX-50 (TO90/930)", "Turan II", "MTB-422", "M64", "Su-8", "T55E1", "Z25", "ITP (M-1)", "Centurion Mk.5/1", "A-26C-45", "XF5U-1", "T-34-85 \"Partisan\"", "Eremin's Yak-3(e)", "KV-7 (U-13)", "BM-31-12", "TOG II", "LVT(A)(4)", "Swordfish Mk II", "TKA-412", "He 51 B-2/H", "TB-3M-17-32", "LaGG-3-23", "DB-7 (Great Britain)", "XF5F", "I-29", "M8 LAC", "Ya-5M", "D.371 H.S.9", "A13 Mk II 1939", "38 cm Sturmmörser", "IS-2 No.321", "BA-11", "USS Phelps", "IL-2 M-82", "M60 AMBT", "AMX-50 Surblindé", "Spitfire F Mk IXc", "Hawk H-75A-2 (Germany)", "T18E2", "Lorraine 155 Mle.50", "Tandem MAI", "Whirlwind P.9", "PV-2D", "Yak-3T", "MK-II \"Matilda\" (USSR)", "Excelsior", "KV-2 (1940)", "Comet I \"Iron Duke IV\"", "Bong's P-38J-15", "MBR-2-M-34", "Spitfire Mk IXc (USSR)", "SU-76M (5th Gv.Kav.Corps)"]
   },
@@ -159,7 +149,6 @@ const BOXES = Object.freeze([
     iconVersion: "8e939ffc9ba75c7c",
     background: "football-box.jpg",
     source: "https://warthunder.com/en/news/9989-special-the-nuclear-football-en",
-    vehicleImage: "football-vehicle.jpg",
     jackpot: "Object 279",
     featured: [["核橄榄球图标", "football-icon.png"], ["2OP 贴花", "football-decal.png"], ["Lewis Gun 装饰", "assault-rifle.png"], ["核橄榄球", "football-icon.png"]],
     vehicles: ["Toldi IIA", "Voroshilov", "P-39Q-25 (France)", "M6A2E1", "HMS Cadiz", "F-6C-10-NA", "Elefant", "S-701", "J26 David", "Centurion Mk.2", "USS Flagstaff", "P-51C-11-NT", "Kungstiger", "FV4030/3", "F-5A(G) (Sweden)", "Strasbourg", "FIROS 6", "Meteor FR.9 (Israel)", "Garford", "Mark V", "St-Chamond", "H.P.12", "Garford-Beute", "Beutepanzer IV", "A7V", "Amiens", "T-44 (FM)", "Object 292", "Jaguar IS", "SMS Baden", "PLZ83-130", "LOSAT", "F-100F (China)", "IJN Kurama", "Ki-48-II otsu", "QN506", "A-7K", "Shcherbakov", "AMD.35 (SA35)", "Alecto I", "USS Davis", "Kfir C.2", "T-72M2 Moderna", "Pо-2М", "SMS Ostfriesland", "Jaguar E", "CCVL", "SU-76D", "JDS Yūgure (DD-184)", "F-4F Early (Germany)", "XM8", "Pbil m/40", "HMS Mohawk", "F-5A", "PT-16/T14 mod.", "Sd.Kfz.234/1", "SGB Grey Goose", "AU-1", "Object 279", "Sd.Kfz.251/10", "Lübeck", "BI", "Merkava Mk.3D (USA)", "I-180S", "MPK Pr.122bis", "VFW", "Ju 388 J", "HMS Tiger", "Merkava Mk.1 (USA)", "MBK-161 early", "H-34", "VT1-2", "Tiger (Germany)", "Kingcobra (USA)"]
@@ -173,7 +162,6 @@ const BOXES = Object.freeze([
     iconVersion: "bffeaaa2985a6493",
     background: "military-survival-kit-bg.jpg",
     source: "https://warthunder.com/en/news/10186-special-the-military-survival-kit-en",
-    vehicleImage: "military-survival-kit-bg.jpg",
     jackpot: "IS-7",
     featured: [
       ["Echidna 贴花", "survival-echidna-decal.png"],
@@ -271,21 +259,6 @@ const WAGER_VARIANTS = Object.freeze([
   { id: "wager-wingman", name: "金牌僚机合同", wagerIcon: "official-wagers/wager_streaks_wingman.svg", maxStages: 10, maxFails: 6, detail: "达成要求：获得金牌僚机；最高报酬等级 10，允许失败 6 次。" },
   { id: "wager-best-squad", name: "最佳小队合同", wagerIcon: "official-wagers/wager_streaks.svg", maxStages: 10, maxFails: 4, detail: "达成要求：获得最佳小队；最高报酬等级 10，允许失败 4 次。" },
   { id: "wager-unstoppable", name: "势如破竹合同", wagerIcon: "official-wagers/wager_streaks.svg", maxStages: 10, maxFails: 6, detail: "达成要求：获得势如破竹；最高报酬等级 10，允许失败 6 次。" }
-]);
-
-// Idle contents of the on-stage strip. After an open, the same strip is
-// overwritten with the actual rewards (see renderResults).
-const LOOT_PREVIEW_ITEMS = Object.freeze([
-  { type: "silver", value: "10,000", label: "Silver Lions" },
-  { type: "silver", value: "15,000", label: "Silver Lions" },
-  { type: "silver", value: "25,000", label: "Silver Lions" },
-  { type: "silver", value: "50,000", label: "Silver Lions" },
-  { type: "silver", value: "100,000", label: "Silver Lions" },
-  { image: "order-crossed.png", value: "随机作战指令", label: "Battle Order", fit: "contain" },
-  { image: "backups.png", value: "通用备用载具 ×2", label: "I-VIII", fit: "contain" },
-  { boosterType: "sl", boosterPercent: 30, value: "增益方案 +30%", label: "增益方案" },
-  { boosterType: "rp", boosterPercent: 20, value: "增益方案 +20%", label: "增益方案" },
-  { image: "wagers.png", value: "随机合同", label: "Wager", fit: "contain" }
 ]);
 
 const RARITIES = Object.freeze({
@@ -525,33 +498,6 @@ function leaderboardStats() {
   }), { opened: 0, spent: 0, epic: 0 });
 }
 
-function leaderboardProfile() {
-  const collection = loadSaveCollection();
-  const inventory = new Map();
-  for (const slot of Object.values(collection.slots)) {
-    for (const rawRecord of slot?.state?.inventory || []) {
-      const record = normalizeStoredRecord(rawRecord);
-      const key = recordStackKey(record);
-      // `normalizeStoredRecord` has already replaced stale saved paths with a
-      // catalog mapping or canonical UI art. Re-resolving here would erase
-      // canonical non-collectible art because those categories have no catalog
-      // entry by design.
-      const image = record.image || resolvedStoredImage(record);
-      const existing = inventory.get(key) || {
-        name: warehouseDisplayName(record),
-        category: record.category || "other",
-        rarity: record.rarity || "common",
-        rewardType: record.rewardType || "",
-        image: String(image).startsWith("data:") ? "" : image,
-        quantity: 0
-      };
-      existing.quantity += recordQuantity(record);
-      inventory.set(key, existing);
-    }
-  }
-  return { stats: leaderboardStats(), inventory: [...inventory.values()] };
-}
-
 function displayPlayerName(player) { return player.username || "玩家"; }
 
 function leaderboardRow(player, index, mode) {
@@ -765,24 +711,6 @@ function rewardArtKind(item) {
   return ["vehicle", "camouflage", "decal", "decoration", "profile", "loading", "other"].includes(item?.rewardType)
     ? item.rewardType
     : "other";
-}
-
-function rewardArtHue(item) {
-  const identity = `${rewardArtKind(item)}|${String(item?.name || "")}`;
-  let hash = 2166136261;
-  for (let index = 0; index < identity.length; index += 1) {
-    hash ^= identity.charCodeAt(index);
-    hash = Math.imul(hash, 16777619);
-  }
-  return 16 + (hash >>> 0) % 310;
-}
-
-function rewardArtCode(item) {
-  const localized = localizedRewardName(item?.name || "", rewardArtKind(item), item?.boxId || "");
-  const normalized = String(localized || item?.name || "奖励")
-    .replace(/[^\p{L}\p{N}]+/gu, "")
-    .trim();
-  return (normalized.slice(0, 3) || "奖励").toUpperCase();
 }
 
 function archivedRewardArtMarkup(item, extraClass = "") {
@@ -1144,10 +1072,6 @@ function normalizeStoredRecord(record) {
     rarity: collectibleRarity(rewardType, delivery, record.rarity)
   };
   return { ...normalized, image: resolvedStoredImage(normalized) || "" };
-}
-
-function poolRewardType(box, name) {
-  return inferStoredRewardType(box, name);
 }
 
 function inferredPoolRewardTypes(box, name) {
@@ -2035,6 +1959,7 @@ function videoAuditStatusLabel(audit) {
     "collectibles-only": "仅装饰 / 贴花券，无载具交付",
     "no-narration": "无解说或无字幕，无法核验",
     insufficient: "证据不足，无法核验",
+    "out-of-pool": "载具不属本箱奖池，事件已剔除",
     unresolved: "交付形态未核验"
   }[String(audit?.status || "").toLowerCase()] || "待核验";
 }

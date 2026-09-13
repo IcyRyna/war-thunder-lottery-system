@@ -589,103 +589,12 @@ body.case-panel-open .case-panel { display: none !important; }
   .stats-panel { border-top: 1px solid var(--line); }
 }
 
-/* Exact source media is added incrementally. Until an individual image has
-   been recovered, render a deterministic archive tile for that one reward
-   rather than an ambiguous question mark or another reward's thumbnail. */
-.reward-identity-art {
-  --reward-art-hue: 184;
-  position: relative;
-  isolation: isolate;
-  width: 78px;
-  height: 78px;
-  display: grid;
-  grid-template-rows: 1fr auto auto;
-  place-items: center;
-  gap: 1px;
-  overflow: hidden;
-  padding: 8px 5px 6px;
-  color: #f3fbf6;
-  border: 1px solid hsl(var(--reward-art-hue) 72% 67% / .78);
-  background:
-    linear-gradient(145deg, hsl(var(--reward-art-hue) 58% 34% / .92), hsl(calc(var(--reward-art-hue) + 34) 45% 13% / .96)),
-    #11201d;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12), inset 0 -18px 20px rgba(0, 0, 0, .24), 0 2px 8px rgba(0, 0, 0, .22);
-  text-align: center;
-  text-shadow: 0 1px 1px rgba(0, 0, 0, .78);
-}
-.reward-identity-art::before,
-.reward-identity-art::after {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  width: 86%;
-  height: 1px;
-  background: hsl(var(--reward-art-hue) 84% 80% / .52);
-  transform: rotate(-24deg);
-}
-.reward-identity-art::before { top: 24%; left: -18%; }
-.reward-identity-art::after { right: -18%; bottom: 29%; }
-.reward-identity-art svg {
-  width: 28px;
-  height: 28px;
-  color: hsl(var(--reward-art-hue) 90% 88%);
-  filter: drop-shadow(0 2px 2px rgba(0, 0, 0, .45));
-}
-.reward-identity-art b {
-  max-width: 100%;
-  overflow: hidden;
-  color: #fffdf4;
-  font-size: 10px;
-  font-weight: 800;
-  line-height: 1;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.reward-identity-art small {
-  max-width: 100%;
-  overflow: hidden;
-  color: hsl(var(--reward-art-hue) 86% 89%);
-  font-size: 7px;
-  font-weight: 700;
-  line-height: 1;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.loot-preview.results .reward-identity-art {
-  width: min(120px, 7.4vw);
-  height: min(120px, 7.4vw);
-}
-.recent-icon .reward-identity-art,
-.history-icon .reward-identity-art {
-  width: 100%;
-  height: 100%;
-}
-.warehouse-image .reward-identity-art {
-  width: 72%;
-  height: 72%;
-}
-.probability-item-art .reward-identity-art,
-.table-reward .reward-identity-art {
-  width: 34px;
-  height: 34px;
-  padding: 3px;
-}
-.probability-item-art .reward-identity-art b,
-.table-reward .reward-identity-art b,
-.probability-item-art .reward-identity-art small,
-.table-reward .reward-identity-art small { display: none; }
-.probability-item-art .reward-identity-art svg,
-.table-reward .reward-identity-art svg { width: 18px; height: 18px; }
 
 @media (max-width: 720px) {
-  .loot-preview.results .reward-identity-art {
     width: 39px !important;
     height: 39px !important;
     padding: 3px;
   }
-  .loot-preview.results .reward-identity-art svg { width: 18px; height: 18px; }
-  .loot-preview.results .reward-identity-art b { font-size: 6px; }
-  .loot-preview.results .reward-identity-art small { display: none; }
 }
 
 /* Global dark-surface contrast pass. Historical layout overrides introduced

@@ -1,0 +1,22 @@
+{
+  "version": "20260913-28",
+  "hashes": {
+    "app.js": "dae0792f410a28c5e99a0ff161501bff89657d63da85c98818cd8260ee884427",
+    "assets/lucide.min.js": "3411692820cb8d47543f69496aa25fd603a358f4498046f41c508a5a3342210e",
+    "collectible-images.js": "ac4eed944c79576e4b5d050fe73fa436044043c2e3ae603331a3a8c4d83f9cdb",
+    "collectible-local-presentations.js": "185efacf83e2560ffe06e42d483b5d31141dbb35243f027bb38087c2a603a123",
+    "delivery-rules.js": "53c52a2078965d442e7b54d176e12fde17dd20b21313ce95d6454c3a56bccf80",
+    "mobile-overrides.css": "cefb501b3358cdc30b79534f17512d5f019c36d7dd079a0b2cfb1ed343bf41ec",
+    "official-reward-names.js": "ed622a74be02bc80859550b9342d1d945d0e2ccdff9722824f72be608ebabdef",
+    "pools.js": "8063f01d147a4730b513a15d5a542351289ce7288b5e832973947b3b2d1c5466",
+    "probability-profiles.js": "793747aea2255e3848c2d61f4eeaff373fc562ff7af9eae9399a2cf5b1d8778a",
+    "profile-images.js": "611f5d8e4383aa4e650386669cbabad066607062005ede2dfba8e13fca17a124",
+    "reward-catalog.js": "1c46b05d067ac171dea7055c589fc1b4db6a131b4d5a75715c3eacfd692b01ad",
+    "reward-media-verified.js": "d96082156bba78f84b6078f67a6e3614ddd7e43c24429fd83ee40cf26bdd41ad",
+    "reward-runtime-policy.js": "bb6906693cec209aea0bd3d65b043672b3d5a02af42a8f7e046117002aef1e78",
+    "sample-statistics.js": "127cff7d632c61ae27988e971c8bb07e40ef07d2faf704f118ef7cf0022c8e16",
+    "seasonal-pools.js": "6f2dc04db6fd36022b72308e2eddbe31fea9947334a1ab07c9216f7c1e2eaa83",
+    "styles.css": "bfd1ab26856dccbfa5d9f301212730eb838f689e1ff9da78fd17fe56f206b885",
+    "vehicle-images.js": "254499d6e771436dbce8b362c1cc8601e661f051a6e0afca84e58a813d9d199e"
+  }
+}

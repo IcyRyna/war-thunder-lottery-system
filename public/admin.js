@@ -191,6 +191,82 @@ $('#seasonRolloverForm').addEventListener('submit', async event => {
   seasonBusy = false; updateSeasonDraft();
  }
 });
+const inventoryGroups = [
+ { id: "vehicle", label: "载具" },
+ { id: "collectible", label: "收藏品" },
+ { id: "consumable", label: "消耗品" },
+ { id: "currency", label: "银狮" },
+ { id: "other", label: "其他奖励" }
+];
+const inventoryRarities = ["common", "rare", "epic", "legendary"];
+const inventoryCollator = new Intl.Collator("zh-CN", { numeric: true, sensitivity: "base" });
+const collectibleTypes = ["camouflage", "decoration", "profile", "loading", "decal", "other"];
+const collectibleLabels = { camouflage: "迷彩", decoration: "装饰", profile: "头像", loading: "加载画面", decal: "贴花", other: "其他收藏品" };
+
+function describeInventoryItem(item) {
+ const name = item.displayName || item.name || "奖励";
+ const stack = String(item.stackKey || "");
+ const image = String(item.image || "").replace(/^assets\//, "");
+ const rarity = Math.max(0, inventoryRarities.indexOf(item.rarity));
+ const delivery = ({ direct: "直接入库", coupon: "兑换券", mixed: "券或入库" })[item.deliveryOutcome] || "";
+ const quantity = Number(item.quantity) || 1;
+ const row = { item, name, rarity, delivery, quantity, order: 0, percent: 0 };
+ if (item.category === "vehicle" || item.category === "currency") return { ...row, group: item.category };
+ if (item.category === "collectible") {
+  const type = collectibleTypes.indexOf(item.rewardType);
+  return { ...row, group: "collectible", order: type < 0 ? collectibleTypes.length : type, label: type < 0 ? "" : collectibleLabels[item.rewardType] };
+ }
+ if (stack === "universal-backup" || image === "backups.png" || /通用备用载具|万能备份/.test(name)) {
+  return { ...row, group: "consumable", order: 0, label: "备用载具" };
+ }
+ const booster = item.boosterType || /^(rp|sl)-booster/.exec(stack)?.[1] || /^boosters\/(rp|sl)-/.exec(image)?.[1];
+ if (booster === "rp" || booster === "sl") {
+  const percent = Number(item.boosterPercent) || Number(/(\d+)\s*%/.exec(name)?.[1]) || 0;
+  return { ...row, group: "consumable", order: booster === "rp" ? 1 : 2, label: booster === "rp" ? "研发增益" : "银狮增益", percent };
+ }
+ if (item.orderIcon || stack.startsWith("battle-order") || name.includes("作战指令")) {
+  return { ...row, group: "consumable", order: 3, label: "作战指令" };
+ }
+ if (item.wagerIcon || stack.startsWith("mission-wager") || name.includes("合同")) {
+  return { ...row, group: "consumable", order: 4, label: "任务合同" };
+ }
+ return { ...row, group: item.category === "consumable" ? "consumable" : "other", order: 5 };
+}
+
+function compareInventoryItems(a, b) {
+ return a.order - b.order || b.rarity - a.rarity || b.percent - a.percent ||
+  inventoryCollator.compare(a.name, b.name) || inventoryCollator.compare(a.delivery, b.delivery) ||
+  inventoryCollator.compare(a.item.boxId || "", b.item.boxId || "") || b.quantity - a.quantity;
+}
+
+function renderInventoryItem(row) {
+ const { item, name, rarity, delivery, quantity, label } = row;
+ const detail = delivery || label || "";
+ const title = [name, item.name !== name ? item.name : "", detail].filter(Boolean).join(" · ");
+ return `<article class="admin-inventory-item rarity-${inventoryRarities[rarity]}" title="${escapeHtml(title)}">
+  <div class="admin-inventory-art">${rewardAssetMarkup(item, "", "admin")}
+   <span class="admin-inventory-count">×${nf.format(quantity)}</span></div>
+  <strong class="admin-inventory-name">${escapeHtml(name)}</strong>
+  ${detail ? `<small class="admin-inventory-detail">${escapeHtml(detail)}</small>` : ""}
+ </article>`;
+}
+
+function renderInventoryGroups(items) {
+ const grouped = new Map(inventoryGroups.map(group => [group.id, []]));
+ for (const item of items) {
+  const row = describeInventoryItem(item);
+  grouped.get(row.group).push(row);
+ }
+ return inventoryGroups.map(group => {
+  const rows = grouped.get(group.id);
+  if (!rows.length) return "";
+  return `<section class="admin-inventory-group" aria-labelledby="inventory-group-${group.id}">
+   <div class="admin-inventory-group-heading"><h3 id="inventory-group-${group.id}">${group.label}</h3><span>${nf.format(rows.length)} 种</span></div>
+   <div class="admin-inventory-grid">${rows.sort(compareInventoryItems).map(renderInventoryItem).join("")}</div>
+  </section>`;
+ }).join("");
+}
+
 function renderInventorySeasonTabs(payload) {
  const container = $('#inventorySeasonTabs');
  const seasons = payload.seasons || seasonState?.seasons || [];
@@ -211,12 +287,11 @@ function openInventory(payload) {
  const items = user.profile?.inventory || [];
  $('#inventoryModalMeta').textContent = `${nf.format(items.length)} 种物品 · 开启 ${nf.format(user.profile?.opened || 0)} 次` + (isSealed ? ' · 已封存不可修改' : '');
  renderInventorySeasonTabs(payload);
- $('#inventoryModalGrid').innerHTML = items.length ? items.map(item => {
-  const delivery = ({ direct: '直接入库', coupon: '兑换券' })[item.deliveryOutcome] || '';
-  const rarity = ['common', 'rare', 'epic', 'legendary'].includes(item.rarity) ? item.rarity : 'common';
-  return '<article class="admin-inventory-item rarity-' + rarity + '"><span class="admin-inventory-count">×' + nf.format(item.quantity || 1) + '</span>' + rewardAssetMarkup(item, "", "admin") + '<strong>' + escapeHtml(item.name) + '</strong><small>' + escapeHtml(delivery || ({ vehicle: '载具', consumable: '消耗品', currency: '银狮', collectible: '收藏品' })[item.category] || '奖励') + '</small></article>';
- }).join('') : `<p class="muted">${isSealed ? '该玩家在该赛季没有封存仓库记录。' : '该玩家仓库为空。'}</p>`;
+ const content = $('#inventoryModalGrid');
+ content.innerHTML = items.length ? renderInventoryGroups(items)
+  : `<p class="muted">${isSealed ? '该玩家在该赛季没有封存仓库记录。' : '该玩家仓库为空。'}</p>`;
  $('#inventoryModal').hidden = false; $('.admin-shell').inert = true; document.body.style.overflow = 'hidden'; $('#closeInventoryButton').focus();
+ content.scrollTop = 0;
 }
 $('#inventorySeasonTabs').addEventListener('click', async event => {
  const btn = event.target.closest('[data-inv-season]');
@@ -236,7 +311,18 @@ $('#usersBody').addEventListener('click',async event=>{
  finally { button.disabled=false; }
 });
 $('#closeInventoryButton').addEventListener('click',closeInventory); $('#inventoryModal').addEventListener('click',event=>{ if(event.target.hasAttribute('data-close-inventory')) closeInventory(); });
-document.addEventListener('keydown',event=>{ if($('#inventoryModal').hidden) return; if(event.key==='Escape') closeInventory(); if(event.key==='Tab') { event.preventDefault(); $('#closeInventoryButton').focus(); } });
+document.addEventListener('keydown', event => {
+ const modal = $('#inventoryModal');
+ if (modal.hidden) return;
+ if (event.key === 'Escape') { closeInventory(); return; }
+ if (event.key !== 'Tab') return;
+ const focusable = [...modal.querySelectorAll('button:not(:disabled), [tabindex="0"]')].filter(node => node.getClientRects().length);
+ const edge = event.shiftKey ? focusable[0] : focusable.at(-1);
+ if (!modal.contains(document.activeElement) || document.activeElement === edge) {
+  event.preventDefault();
+  (event.shiftKey ? focusable.at(-1) : focusable[0])?.focus();
+ }
+});
 window.LotteryIcons.refresh();
 if(token) { showSession(true); loadDashboard(); } else {
  fetch('/api/admin/service', { credentials: 'same-origin', cache: 'no-store' }).then(r => r.ok ? (showSession(true), loadDashboard()) : $('#adminPassword').focus()).catch(() => $('#adminPassword').focus());

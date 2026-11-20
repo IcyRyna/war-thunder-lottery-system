@@ -450,6 +450,7 @@ export function archiveSeason(database, leaderboard, { expectedSeason, expectedC
       delete extra.saveCollection;
       delete extra.saveIndex;
       delete extra.saveFormat;
+      delete extra.saveRequestId;
       extra.saveRevision = Math.max((Number(extra.saveRevision) || 0) + 1, 1);
       extra.saveSeason = nextSeason;
       updateAccount.run(emptyProfileJson, jsonText(extra, {}), now, row.key);

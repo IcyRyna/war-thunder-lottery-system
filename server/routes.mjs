@@ -98,16 +98,18 @@ export function createApiHandler(config, stores) {
         return write(async () => {
           const payload = await read(req);
           const beforeWrite = () => seasons.assertWritableSeason(payload.season);
-          let score;
-          try {
-            limited(req, "leaderboard", 18, 60000, account.key);
-            score = leaderboard.validate({ ...payload.score, username: account.username });
-          } catch (error) {
-            // As with the separate leaderboard request, a rejected score must not block a valid cloud save.
-            if (error.statusCode !== 400 && error.code !== "RATE_LIMITED" && error.code !== "RATE_CAPACITY") throw error;
-          }
+          const scoreForWrite = () => {
+            try {
+              limited(req, "leaderboard", 18, 60000, account.key);
+              return leaderboard.validate({ ...payload.score, username: account.username });
+            } catch (error) {
+              // A rejected score must not block a valid cloud save.
+              if (error.statusCode !== 400 && error.code !== "RATE_LIMITED" && error.code !== "RATE_CAPACITY") throw error;
+              return null;
+            }
+          };
           const saved = await accounts.syncCollection(account, payload, {
-            ip: clientIp(req, config), beforeWrite, leaderboard, score, excluded: payload.score?.customOddsEnabled === true
+            ip: clientIp(req, config), beforeWrite, leaderboard, scoreForWrite, excluded: payload.score?.customOddsEnabled === true
           });
           return json(res, 200, saved, { "X-Silver-Box-Season": String(seasons.state().currentSeason) });
         });

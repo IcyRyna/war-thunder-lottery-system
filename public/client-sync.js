@@ -20,7 +20,8 @@
   let adapter, mode = "pending", username = "", ready = false, dirty = false, revision = 0, sequence = 0;
   let generation = 0, pending = null, timer = null, conflict = false, registering = false, localSeed, retryDelay = 3000, firstDirtyAt = 0;
   let servicePaused = false, presenceTimer = null, serviceTimer = null, checkingService = null;
-  let incrementalSync = false, cloudCheckpoint = null;
+  let incrementalSync = false, cloudCheckpoint = null, saveAttempt = null;
+  let leaderboardRequest = 0;
   let adminEntryHref = "";
   function updateAdminEntry(href) {
     adminEntryHref = typeof href === "string" ? href : "";
@@ -34,14 +35,18 @@
     if (!meta || typeof meta !== "object") return false;
     const nextSeason = Number(meta.currentSeason);
     const nextSeasons = Array.isArray(meta.seasons) && meta.seasons.length ? meta.seasons : null;
-    if (nextSeasons) seasons = nextSeasons;
     if (!Number.isSafeInteger(nextSeason) || nextSeason < 1) return false;
+    if (nextSeasons) seasons = nextSeasons;
     storage.set(knownSeasonKey, String(nextSeason));
     if (nextSeason === currentSeason) {
       adapter?.onSeasonMeta?.({ currentSeason, seasons });
       return false;
     }
     const previous = currentSeason;
+    generation++;
+    clearTimeout(timer);
+    ready = false; dirty = false; conflict = false; pending = null; saveAttempt = null;
+    $("cloudConflict").hidden = true;
     currentSeason = nextSeason;
     cloudCheckpoint = null;
     leaderboardSeason = nextSeason;
@@ -108,10 +113,13 @@
         const health = await api("/api/health");
         incrementalSync = health.saveSync === 1;
         if (!incrementalSync) cloudCheckpoint = null;
-        applySeasonMeta(health);
+        const changedSeason = applySeasonMeta(health);
         updateAdminEntry(health.adminEntry || "");
         if (health.serviceEnabled === false) { pauseService(); return; }
-        if (!servicePaused) return;
+        if (!servicePaused) {
+          if (changedSeason && username) await attachAccount(username);
+          return;
+        }
         // Let an accepted save settle before restoring the account and its revision.
         await pending;
         servicePaused = false; clearInterval(serviceTimer); serviceTimer = null;
@@ -123,7 +131,11 @@
     return checkingService;
   }
   const metaKey = () => `wt-cloud-meta${currentSeason > 1 ? `:s${currentSeason}` : ""}:${userKey(username)}`;
-  function persistMeta() { if (username) storage.set(metaKey(), JSON.stringify({ revision, dirty })); }
+  function persistMeta() {
+    if (!username) return;
+    const receipt = saveAttempt && { id: saveAttempt.id, edited: saveAttempt.edited };
+    storage.set(metaKey(), JSON.stringify({ revision, dirty, ...(receipt ? { receipt } : {}) }));
+  }
   function backup(collection, reason = "local") {
     const scope = `${currentSeason > 1 ? `s${currentSeason}:` : ""}${userKey(username) || "local"}`;
     if (reason === "before-cloud" && storage.get(`wt-save-backup:${scope}:${reason}`)) return;
@@ -165,6 +177,7 @@
     }
     if (mode !== "online" || !username || !ready) return;
     if (!dirty) firstDirtyAt = Date.now();
+    if (saveAttempt) saveAttempt.edited = true;
     dirty = true; sequence++; persistMeta(); status(conflict ? "存档存在冲突，等待选择" : "等待同步"); schedule();
   }
   function snapshotSlots(collection) {
@@ -204,6 +217,17 @@
     }
     return Object.fromEntries(entries);
   }
+  function makeSaveAttempt(collection, context) {
+    const id = typeof crypto.randomUUID === "function"
+      ? crypto.randomUUID()
+      : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
+    const snapshot = snapshotSlots(collection);
+    const body = JSON.stringify({
+      ...context, requestId: id, activeId: collection.activeId, slotIds: [...snapshot.keys()],
+      changes: changedSlots(collection, snapshot), score: adapter.getProfile(false, collection)
+    });
+    return { id, body, snapshot, edited: false };
+  }
   async function flush() {
     clearTimeout(timer);
     if (servicePaused || pending || !ready || !dirty || !username || conflict) return pending;
@@ -213,18 +237,18 @@
       try {
         const headers = { "X-Silver-Box-Compact": "1" };
         const context = { expectedRevision: revision, season: currentSeason };
-        let payload, snapshot, legacyProfile;
+        let payload, attempt, legacyProfile;
         if (incrementalSync) {
-          snapshot = snapshotSlots(collection);
+          attempt = saveAttempt ??= makeSaveAttempt(collection, context);
+          persistMeta();
           try {
-            payload = await api("/api/saves/sync", { method: "POST", body: JSON.stringify({
-              ...context, activeId: collection.activeId, slotIds: [...snapshot.keys()],
-              changes: changedSlots(collection, snapshot), score: adapter.getProfile(false, collection)
-            }) });
+            payload = await api("/api/saves/sync", { method: "POST", body: attempt.body });
           } catch (error) {
             if (error.status !== 404 || token !== generation) throw error;
             incrementalSync = false;
             cloudCheckpoint = null;
+            attempt = saveAttempt = null;
+            persistMeta();
           }
         }
         if (!payload) {
@@ -232,27 +256,32 @@
           payload = await api("/api/saves", { method: "PUT", headers, body: JSON.stringify({ ...context, collection }) });
         }
         if (token !== generation || context.season !== currentSeason) return;
-        if (snapshot) {
-          const aligned = [...snapshot].every(([id, slot]) => (
+        if (payload.revision !== context.expectedRevision + 1) throw new Error("未收到有效的同步确认");
+        if (attempt) {
+          const aligned = [...attempt.snapshot].every(([id, slot]) => (
             payload.counts?.[id]?.[0] === slot.records?.length && payload.counts?.[id]?.[1] === slot.inventory?.length
           ));
-          cloudCheckpoint = incrementalSync && aligned ? snapshot : null;
+          cloudCheckpoint = aligned ? attempt.snapshot : null;
         }
-        revision = payload.revision; dirty = sequence !== savedSequence; retryDelay = 3000; firstDirtyAt = Date.now(); persistMeta();
+        saveAttempt = null;
+        revision = payload.revision; dirty = attempt ? attempt.edited : sequence !== savedSequence;
+        retryDelay = 3000; firstDirtyAt = Date.now(); persistMeta();
         status(dirty ? "等待同步" : "已保存到云端");
         if (legacyProfile) {
           await api("/api/leaderboard", { method: "POST", headers, body: JSON.stringify({ ...legacyProfile, season: context.season }) }).catch((error) => {
-            if (error.status === 401 || error.status === 403) { ready = false; status("会话失效，请重新登录", true); }
+            if (token === generation && (error.status === 401 || error.status === 403)) { ready = false; status("会话失效，请重新登录", true); }
           });
         }
       } catch (error) {
         if (token !== generation) return;
         if (error.code === "SERVICE_DISABLED") status("");
         else if (error.code === "SEASON_CHANGED") {
-          dirty = false; conflict = false; persistMeta();
-          try { applySeasonMeta(await api("/api/seasons")); } catch { /* Refresh via health fallback on next attach. */ }
-          adapter?.toast?.(`S${currentSeason} 赛季已开启，S1 数据已封存为只读，已切换到新赛季`, "info");
-          pending = null;
+          ready = false;
+          let meta;
+          try { meta = await api("/api/seasons"); } catch { /* The retry button can refresh the season first. */ }
+          if (token !== generation) return;
+          if (!applySeasonMeta(meta)) { status("暂时无法读取最新赛季，请重试", true); return; }
+          adapter?.toast?.(`已切换到 S${currentSeason} 赛季`, "info");
           await attachAccount(username);
           return;
         }
@@ -260,7 +289,9 @@
         else if (error.status === 401 || error.status === 403) { ready = false; status("会话失效，请重新登录", true); }
         else if (error.status === 400 || error.status === 413 || error.status === 428) { ready = false; status(error.message, true); }
         else { retryDelay = Math.max(error.retryAfter * 1000, Math.min(30000, retryDelay * 2)); firstDirtyAt = Date.now(); status(adapter.storageAvailable() ? "离线 · 进度已保存在此设备" : "离线 · 请导出存档，当前浏览器不允许持久存储", true); }
-      } finally { pending = null; if (token === generation && dirty) schedule(); }
+      } finally {
+        if (token === generation) { pending = null; if (dirty) schedule(); }
+      }
     })();
     return pending;
   }
@@ -269,6 +300,7 @@
     guestSession = false;
     const token = ++generation;
     cloudCheckpoint = null;
+    pending = null; saveAttempt = null;
     clearTimeout(timer); username = name; ready = false; conflict = false; $("cloudConflict").hidden = true; accountButton();
     storage.set("wt-last-account", username);
     const cached = adapter.getScopedCollection();
@@ -280,9 +312,13 @@
       const payload = await api("/api/saves");
       if (token !== generation) return;
       if (incrementalSync && payload.collection) cloudCheckpoint = snapshotSlots(payload.collection);
+      if (dirty && meta.receipt?.id && payload.saveRequestId === meta.receipt.id && payload.revision === revision + 1) {
+        revision = payload.revision;
+        dirty = meta.receipt.edited === true;
+      }
       if (dirty) {
         ready = true;
-        if (payload.revision !== revision) showConflict(); else { firstDirtyAt = Date.now(); schedule(); }
+        if (payload.revision !== revision) showConflict(); else { persistMeta(); firstDirtyAt = Date.now(); schedule(); }
       } else {
         backup(cached || localSeed, "before-cloud");
         revision = payload.revision;
@@ -296,6 +332,10 @@
       else { ready = false; status(error.message, true); }
     }
     accountButton();
+  }
+  async function retryAccount() {
+    await checkService();
+    if (!servicePaused && !ready) await initializeSession();
   }
   async function initializeSession() {
     try {
@@ -331,7 +371,7 @@
       await flush();
       const logoutRes = await api("/api/account/logout", { method: "POST", body: "{}" });
       updateAdminEntry(logoutRes?.adminEntry || "");
-      generation++; clearTimeout(timer); backup(adapter.getCollection(), "logout");
+      generation++; clearTimeout(timer); saveAttempt = null; pending = null; backup(adapter.getCollection(), "logout");
       username = ""; ready = false; dirty = false; conflict = false; $("cloudConflict").hidden = true;
       storage.set("wt-last-account", ""); guestSession = true; lastGuestCount = guestUsed();
       localSeed = adapter.getScopedCollection() || localSeed; adapter.setCollection(localSeed); accountButton(); window.LotteryUI.closeDialog("accountModal"); status("已退出 · 登录后继续同步");
@@ -345,6 +385,7 @@
       const payload = await api("/api/saves");
       if (token !== generation) return;
       backup(adapter.getCollection(), "conflict"); revision = payload.revision;
+      saveAttempt = null;
       cloudCheckpoint = incrementalSync && payload.collection ? snapshotSlots(payload.collection) : null;
       if (!useLocal && payload.collection) adapter.setCollection(payload.collection);
       dirty = useLocal || !payload.collection; conflict = false; ready = true; $("cloudConflict").hidden = true; persistMeta();
@@ -354,6 +395,8 @@
   }
   async function loadLeaderboard(requestedSeason = leaderboardSeason || currentSeason) {
     if (mode !== "online") return;
+    const request = ++leaderboardRequest;
+    const seasonAtRequest = currentSeason;
     const seasonId = Number(requestedSeason) || currentSeason;
     leaderboardSeason = seasonId;
     $("leaderboardTitle").textContent = "站内出货排行榜";
@@ -364,9 +407,18 @@
     $("rateLeaderboard").innerHTML = "";
     try {
       const payload = await api(`/api/leaderboard?season=${encodeURIComponent(seasonId)}`);
-      applySeasonMeta(payload);
+      if (request !== leaderboardRequest) return;
+      if (Number(payload.currentSeason) < currentSeason) {
+        if (seasonAtRequest !== currentSeason) return loadLeaderboard(seasonId);
+        throw new Error("赛季信息正在更新，请重新打开排行榜");
+      }
+      const changed = applySeasonMeta(payload);
+      const attachment = changed && username && !servicePaused ? attachAccount(username) : null;
       adapter.renderLeaderboard(payload);
-    } catch (error) { $("shipmentLeaderboard").textContent = `加载失败：${error.message}`; }
+      await attachment;
+    } catch (error) {
+      if (request === leaderboardRequest) $("shipmentLeaderboard").textContent = `加载失败：${error.message}`;
+    }
   }
   async function loadArchiveWarehouse(seasonId = 1) {
     if (mode !== "online" || !username) {
@@ -419,12 +471,12 @@
     });
     $("accountLogoutButton").addEventListener("click", logout);
     $("loadCloudButton").addEventListener("click", () => resolveConflict(false)); $("replaceCloudButton").addEventListener("click", () => resolveConflict(true));
-    $("syncRetryButton").addEventListener("click", () => ready ? flush() : initializeSession());
+    $("syncRetryButton").addEventListener("click", () => ready ? flush() : retryAccount());
     $("serviceCheckButton").addEventListener("click", checkService);
     window.addEventListener("storage", event => {
       if (event.key === guestCounterKey() && guestSession) adapter.updateAvailability();
     });
-    window.addEventListener("online", () => { if (mode === "online") { if (servicePaused) { checkService(); return; } retryDelay = 3000; if (ready) flush(); else initializeSession(); } });
+    window.addEventListener("online", () => { if (mode === "online") { if (servicePaused) { checkService(); return; } retryDelay = 3000; if (ready) flush(); else retryAccount(); } });
     try {
       const health = await api("/api/health");
       incrementalSync = health.saveSync === 1;

@@ -251,7 +251,9 @@ function applySaveChanges(payload, { extra, previous }, revision) {
   if (Buffer.byteLength(json) > MAX_SAVE_COLLECTION_BYTES) return null;
   const header = JSON.stringify({ revision, length: json.length, slots: index });
   const metadata = JSON.stringify({
-    ...withoutKeys(extra, ["saveCollection", "saveIndex"]), saveRevision: revision, saveFormat: INDEXED_SAVE_FORMAT
+    ...withoutKeys(extra, ["saveCollection", "saveIndex", "saveRequestId"]),
+    saveRevision: revision, saveFormat: INDEXED_SAVE_FORMAT,
+    ...(payload.requestId ? { saveRequestId: payload.requestId } : {})
   });
   const extraJson = SAVE_INDEX_PREFIX + header + SAVE_COLLECTION_FIELD + json + "," + metadata.slice(1);
   return { extraJson, counts: Object.fromEntries(counts) };
@@ -624,15 +626,18 @@ export class AccountStore {
   writeSavedCollection(key, json, revision, ip, now, profile = null) {
     this.saveCollectionStatement ??= this.database.prepare(`
       UPDATE accounts SET last_ip = ?, updated_at = ?, profile_json = COALESCE(?, profile_json),
-        extra_json = json_set(json_remove(extra_json, '$.saveIndex'), '$.saveCollection', json(?), '$.saveRevision', ?, '$.saveFormat', ?)
+        extra_json = json_set(json_remove(extra_json, '$.saveIndex', '$.saveRequestId'), '$.saveCollection', json(?), '$.saveRevision', ?, '$.saveFormat', ?)
       WHERE key = ? AND banned_at IS NULL
     `);
     const result = this.saveCollectionStatement.run(String(ip ?? "").slice(0, 64), now, profile, json, revision, SAVE_FORMAT, key);
     if (Number(result.changes) === 0) throw Object.assign(new Error("Account suspended"), { statusCode: 403 });
   }
 
-  async syncCollection(account, payload, { ip, beforeWrite, leaderboard, score, excluded }, now = Date.now()) {
+  async syncCollection(account, payload, { ip, beforeWrite, leaderboard, scoreForWrite, excluded }, now = Date.now()) {
     checkExpectedRevision(payload.expectedRevision);
+    if (payload.requestId !== undefined && (typeof payload.requestId !== "string" || !/^[a-zA-Z0-9_-]{16,96}$/.test(payload.requestId))) {
+      throw Object.assign(new Error("Invalid save request ID"), { statusCode: 400 });
+    }
     return this.exclusively(() => {
       beforeWrite();
       this.syncSaveLookup ??= this.database.prepare("SELECT extra_json, banned_at FROM accounts WHERE key = ?");
@@ -646,9 +651,15 @@ export class AccountStore {
           const row = this.syncSaveLookup.get(account.key);
           if (!row || row.banned_at) throw Object.assign(new Error("Account suspended"), { statusCode: 403 });
           const base = readSaveForChanges(row.extra_json);
+          if (payload.requestId && payload.requestId === base.extra.saveRequestId &&
+              base.extra.saveRevision === payload.expectedRevision + 1) {
+            const counts = Object.fromEntries(Array.from(base.previous, ([id, slot]) => [id, slot.counts]));
+            return { revision: base.extra.saveRevision, counts };
+          }
           const revision = nextSaveRevision(base.extra.saveRevision, payload.expectedRevision);
           const collection = applySaveChanges(payload, base, revision);
           if (!collection) throw Object.assign(new Error("Invalid save collection"), { statusCode: 400 });
+          const score = scoreForWrite();
           const profile = score ? jsonText(safeProfile(score)) : null;
           const result = this.syncSaveUpdate.run(String(ip ?? "").slice(0, 64), now, profile, collection.extraJson, account.key);
           if (Number(result.changes) === 0) throw Object.assign(new Error("Account suspended"), { statusCode: 403 });
@@ -672,7 +683,10 @@ export class AccountStore {
       if (!row) throw Object.assign(new Error("Authentication required"), { statusCode: 401 });
       const extra = parseJson(row.extra_json, {}) ?? {};
       const collection = storedSaveCollection(extra);
-      return { collection, revision: Number(extra.saveRevision) || 0 };
+      return {
+        collection, revision: Number(extra.saveRevision) || 0,
+        ...(extra.saveRequestId ? { saveRequestId: extra.saveRequestId } : {})
+      };
     });
   }
 

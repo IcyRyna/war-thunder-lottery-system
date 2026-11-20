@@ -235,6 +235,32 @@ test("增量同步只改目标槽位，并与排行榜原子提交", async t => 
   assert.deepEqual((await f.request("/api/saves", undefined, headers)).data.collection, previousBuildSave);
 });
 
+test("云存档回执丢失后可重发同一请求，后来写入仍触发冲突", async t => {
+  const f = await fixture(t);
+  const registered = await f.request("/api/account/register", { username: "回执玩家", password });
+  const headers = { Cookie: registered.response.headers.get("set-cookie").split(";")[0] };
+  const original = collection();
+  const requestId = "fixture-save-receipt-01";
+  const payload = {
+    requestId, expectedRevision: 0, season: 1, activeId: original.activeId, slotIds: [original.activeId],
+    changes: original.slots, score: { opened: 1000, spent: 60_000_000, epic: 1 }
+  };
+  const first = await f.request("/api/saves/sync", payload, headers);
+  assert.equal(first.response.status, 200);
+  const saved = (await f.request("/api/saves", undefined, headers)).data;
+  assert.equal(saved.revision, 1);
+  assert.equal(saved.saveRequestId, requestId);
+  const record = f.stores.leaderboard.record;
+  f.stores.leaderboard.record = () => assert.fail("重发回执不应重复写入排行榜");
+  const replay = await f.request("/api/saves/sync", payload, headers);
+  f.stores.leaderboard.record = record;
+  assert.equal(replay.response.status, 200);
+  assert.deepEqual(replay.data, first.data);
+  assert.deepEqual((await f.request("/api/saves", undefined, headers)).data, saved);
+  assert.equal((await f.request("/api/saves", { collection: collection(2), expectedRevision: 1 }, headers, "PUT")).response.status, 200);
+  assert.equal((await f.request("/api/saves/sync", payload, headers)).data.code, "SAVE_CONFLICT");
+});
+
 test("注册校验、无效 JSON、跨站请求、未知资源和本地模式", async t => {
   const f = await fixture(t);
   assert.equal((await f.request("/api/account/register", "{" )).response.status, 400);

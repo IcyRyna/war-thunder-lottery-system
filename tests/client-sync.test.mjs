@@ -19,7 +19,7 @@ async function client(server, cache = new Map()) {
     server.requests.push(url);
     if (!server.online) throw new TypeError("Offline");
     let status = 200, data = {};
-    if (url === "/api/health") data = { localOnly: false, serviceEnabled: server.serviceEnabled, saveSync: server.saveSync };
+    if (url === "/api/health") data = { localOnly: false, serviceEnabled: server.serviceEnabled, saveSync: server.saveSync, ...server.seasonMeta };
     else if (!server.serviceEnabled) { status = 503; data = { error: '玩家服务已关闭', code: 'SERVICE_DISABLED' }; }
     else if (url === "/api/account/session") {
       if (server.username) data = { username: server.username };
@@ -41,6 +41,7 @@ async function client(server, cache = new Map()) {
     } else if (url === "/api/saves") data = { collection: server.collection, revision: server.revision };
     else if (url === "/api/presence") data = { online: 1 };
     else if (url === "/api/announcement") data = { published: false };
+    else if (url.startsWith("/api/leaderboard?")) data = server.seasonMeta;
     return { ok: status === 200, status, headers: { get: () => null }, json: async () => structuredClone(data) };
   };
   const window = { addEventListener: (name, action) => events.set(name, action), LotteryUI: { openDialog() {}, closeDialog() {} } };
@@ -122,6 +123,23 @@ test("首次登录优先云端，本地种子备份，不覆盖已有云存档",
   assert.equal(c.current().slots["save-1"].state.totalOpened, 20);
   assert.equal(server.putCount, 0);
   assert.equal(JSON.parse(c.cache.get("wt-save-backup:alice:before-cloud")).collection.slots["save-1"].state.totalOpened, 0);
+});
+
+test("已登录页面从排行榜发现换季后会重新读取云存档，旧赛季待同步进度留在原范围", async () => {
+  const server = serverState(); server.collection = seed(20); server.revision = 3;
+  const c = await client(server); c.change(25);
+  server.seasonMeta = { currentSeason: 2, seasons: [{ id: 1, status: "sealed" }, { id: 2, status: "active" }] };
+  server.collection = seed(1); server.revision = 4;
+  await c.cloud.loadLeaderboard(1);
+  assert.equal(c.cloud.currentSeason(), 2);
+  assert.equal(c.current().slots["save-1"].state.totalOpened, 1);
+  assert.equal(JSON.parse(c.cache.get("wt-cloud-meta:alice")).dirty, true);
+  assert.equal(JSON.parse(c.cache.get("saves:account:alice")).slots["save-1"].state.totalOpened, 25);
+  c.change(2);
+  await c.cloud.flush();
+  assert.equal(c.element("cloudConflict").hidden, true);
+  assert.equal(server.collection.slots["save-1"].state.totalOpened, 2);
+  assert.equal(server.revision, 5);
 });
 
 test("断网进度持久化，重新加载后恢复并重试同步", async () => {

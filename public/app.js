@@ -2216,7 +2216,7 @@ function renderWarehouseItems(rawRecords, emptyTitle, emptyDetail) {
   refreshIcons();
 }
 
-function renderHistory() {
+function renderHistory(retryArchive = false) {
   const { currentSeason, seasons } = seasonInfo();
   const showCustomTab = hasCustomSandboxData();
   const defaultTab = isCustomSandboxMode() ? "custom" : currentSeason;
@@ -2247,8 +2247,20 @@ function renderHistory() {
   const sealedAtText = formatSeasonSealedAt(seasonMeta?.sealedAt);
   if (window.LotteryCloud?.isOnline() && window.LotteryCloud?.isLoggedIn?.()) {
     const cacheKey = `${validSeason}:${window.LotteryCloud.storageKeyForSeason("", validSeason)}`;
-    const cached = sealedWarehouseCache.get(cacheKey);
+    let cached = sealedWarehouseCache.get(cacheKey);
+    if (retryArchive && cached && !cached.pending && !cached.ok) cached = null;
     if (!cached) {
+      const request = { pending: true };
+      sealedWarehouseCache.set(cacheKey, request);
+      window.LotteryCloud.loadArchiveWarehouse(validSeason)
+        .then((archive) => { if (sealedWarehouseCache.get(cacheKey) === request) sealedWarehouseCache.set(cacheKey, { ok: true, archive }); })
+        .catch((error) => { if (sealedWarehouseCache.get(cacheKey) === request) sealedWarehouseCache.set(cacheKey, { ok: false, error: error.message || "加载失败" }); })
+        .finally(() => {
+          if (warehouseSeason === validSeason && cacheKey === `${validSeason}:${window.LotteryCloud.storageKeyForSeason("", validSeason)}`) renderHistory();
+        });
+      cached = request;
+    }
+    if (cached.pending) {
       if (el.warehouseSeasonNotice && el.warehouseSeasonNoticeText) {
         el.warehouseSeasonNotice.hidden = false;
         el.warehouseSeasonNoticeText.textContent = `正在读取 S${validSeason} 封存仓库…`;
@@ -2256,10 +2268,6 @@ function renderHistory() {
       if (el.warehouseSummary) el.warehouseSummary.textContent = "读取中";
       el.history.innerHTML = `<div class="empty-state warehouse-empty"><i data-icon="lock"></i><strong>正在读取 S${validSeason} 封存仓库</strong><span>封存记录仅供浏览，无法修改。</span></div>`;
       refreshIcons();
-      window.LotteryCloud.loadArchiveWarehouse(validSeason)
-        .then((archive) => { sealedWarehouseCache.set(cacheKey, { ok: true, archive }); })
-        .catch((error) => { sealedWarehouseCache.set(cacheKey, { ok: false, error: error.message || "加载失败" }); })
-        .finally(() => { if (warehouseSeason === validSeason) renderHistory(); });
       return;
     }
     if (!cached.ok) {
@@ -2267,7 +2275,9 @@ function renderHistory() {
         el.warehouseSeasonNotice.hidden = false;
         el.warehouseSeasonNoticeText.textContent = `S${validSeason} 封存仓库读取失败：${cached.error}`;
       }
-      el.history.innerHTML = `<div class="empty-state warehouse-empty"><i data-icon="lock"></i><strong>读取失败</strong><span>${escapeHtml(cached.error)}</span></div>`;
+      if (el.warehouseSummary) el.warehouseSummary.textContent = "读取失败";
+      el.history.innerHTML = `<div class="empty-state warehouse-empty"><i data-icon="lock"></i><strong>读取失败</strong><span>${escapeHtml(cached.error)}</span><button class="text-button" type="button" data-retry-archive>重试</button></div>`;
+      el.history.querySelector("[data-retry-archive]").addEventListener("click", () => renderHistory(true));
       refreshIcons();
       return;
     }
@@ -2962,8 +2972,9 @@ function openBalanceEditor() {
 
 function saveBalance() {
   if (!requirePlayer()) return;
-  const value = Number(el.balanceInput.value);
-  if (!Number.isFinite(value) || value < 0 || value > 999_999_999_999) {
+  const input = el.balanceInput.value.trim();
+  const value = Number(input);
+  if (!input || !Number.isFinite(value) || value < 0 || value > 999_999_999_999) {
     showToast("请输入 0 到 999,999,999,999 之间的银狮数量", "error");
     el.balanceInput.focus();
     return;
@@ -3029,9 +3040,8 @@ el.warehouseSeasonTabs?.addEventListener("click", (event) => {
   const raw = button.dataset.whSeason;
   const nextTab = raw === "custom" ? "custom" : Number(raw);
   if (nextTab !== "custom" && !Number.isSafeInteger(nextTab)) return;
-  if (nextTab === warehouseSeason) return;
   warehouseSeason = nextTab;
-  renderHistory();
+  renderHistory(true);
 });
 el.saveSlots.addEventListener("click", (event) => {
   const renameConfirm = event.target.closest("[data-save-rename-confirm]");
@@ -3090,7 +3100,12 @@ el.oddsTabList?.addEventListener("click", (event) => {
   activeOddsTab = button.dataset.oddsTab || "model";
   renderOdds();
 });
-$("#balanceModal").addEventListener("keydown", (event) => { if (event.key === "Enter") saveBalance(); });
+el.balanceInput.addEventListener("keydown", (event) => {
+  if (event.key === "Enter" && !event.isComposing) {
+    event.preventDefault();
+    saveBalance();
+  }
+});
 $("#balanceModal").addEventListener("click", (event) => {
   const preset = event.target.closest("[data-balance]");
   if (preset) { el.balanceInput.value = preset.dataset.balance; el.balanceInput.focus(); }
@@ -3121,7 +3136,7 @@ document.addEventListener("keydown", (event) => { if (event.key === "Escape" && 
 window.addEventListener("resize", () => { if (!mobileViewport()) closeMobileOverlays(); });
 
 document.addEventListener('lottery:view', (event) => {
-  if (event.detail === 'warehouse') renderHistory();
+  if (event.detail === 'warehouse') renderHistory(true);
   if (event.detail === 'saves') renderSaveSlots();
   if (event.detail === 'odds') renderOdds();
   if (event.detail === 'leaderboard') openLeaderboard();

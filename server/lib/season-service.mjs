@@ -383,6 +383,8 @@ export class SeasonService {
             now
           );
           delete extra.saveCollection;
+          delete extra.saveIndex;
+          delete extra.saveFormat;
           extra.saveRevision = Math.max((Number(extra.saveRevision) || 0) + 1, 1);
           extra.saveSeason = nextSeason;
           updateAccount.run(emptyProfileJson, jsonText(extra, {}), now, row.key);

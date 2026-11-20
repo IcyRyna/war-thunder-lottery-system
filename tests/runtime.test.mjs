@@ -216,6 +216,18 @@ test("增量同步只改目标槽位，并与排行榜原子提交", async t => 
   assert.equal((await f.request("/api/leaderboard")).data.shipped[0].epic, 1);
   const afterRemoval = (await f.request("/api/saves", undefined, headers)).data;
   assert.deepEqual(afterRemoval.collection, { ...current.collection, activeId: "save-2", slots: { "save-2": slots["save-2"] } });
+  // An older release can write the same-sized slot while leaving the index metadata in place.
+  const previousBuildSave = structuredClone(afterRemoval.collection);
+  previousBuildSave.slots["save-2"].state.inventory[0].quantity = 8;
+  f.stores.accounts.database.prepare(`
+    UPDATE accounts SET extra_json = json_set(extra_json, '$.saveCollection', json(?), '$.saveRevision', ?)
+    WHERE key = ?
+  `).run(JSON.stringify(previousBuildSave), 4, "增量玩家");
+  const resumed = await f.request("/api/saves/sync", {
+    ...next, changes: {}, expectedRevision: 4, activeId: "save-2", slotIds: ["save-2"]
+  }, headers);
+  assert.equal(resumed.data.revision, 5);
+  assert.deepEqual((await f.request("/api/saves", undefined, headers)).data.collection, previousBuildSave);
 });
 
 test("注册校验、无效 JSON、跨站请求、未知资源和本地模式", async t => {

@@ -15,6 +15,9 @@ const MAX_SAVE_RECORDS = 100;
 const MAX_SAVE_INVENTORY = 5_000;
 const MAX_SAVE_COLLECTION_BYTES = 900_000;
 const SAVE_FORMAT = 1;
+const INDEXED_SAVE_FORMAT = 2;
+const SAVE_INDEX_PREFIX = '{"saveIndex":';
+const SAVE_COLLECTION_FIELD = ',"saveCollection":';
 const SAVE_SLOT_ID = /^[a-zA-Z0-9_-]{1,64}$/;
 const MAX_MONEY_VALUE = 999_999_999_999;
 export const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
@@ -182,24 +185,54 @@ function encodeSlot(slot) {
   return { json: JSON.stringify(slot), counts: [slot.state.records.length, slot.state.inventory.length] };
 }
 
-function applySaveChanges(payload, rows) {
+function storedSaveCollection(extra) {
+  return extra.saveFormat === SAVE_FORMAT || extra.saveFormat === INDEXED_SAVE_FORMAT
+    ? extra.saveCollection ?? null : safeSaveCollection(extra.saveCollection);
+}
+
+function readIndexedSave(text) {
+  if (!text.startsWith(SAVE_INDEX_PREFIX)) return null;
+  const field = text.indexOf(SAVE_COLLECTION_FIELD, SAVE_INDEX_PREFIX.length);
+  if (field < 0) return null;
+  const index = parseJson(text.slice(SAVE_INDEX_PREFIX.length, field), null);
+  if (!Number.isSafeInteger(index?.length) || index.length < 1 || index.length > MAX_SAVE_COLLECTION_BYTES ||
+      !Array.isArray(index.slots) || !index.slots.length || index.slots.length > MAX_SAVE_SLOTS) return null;
+  const start = field + SAVE_COLLECTION_FIELD.length;
+  const end = start + index.length;
+  if (text[end] !== "," || text[end - 1] !== "}") return null;
+  const extra = parseJson("{" + text.slice(end + 1), null);
+  // The revision in the metadata changes even when an older build writes an equally long collection.
+  if (extra?.saveFormat !== INDEXED_SAVE_FORMAT || extra.saveRevision !== index.revision) return null;
+  const previous = new Map();
+  for (const slot of index.slots) {
+    if (!Array.isArray(slot) || slot.length !== 5) return null;
+    const [id, offset, length, records, inventory] = slot;
+    if (typeof id !== "string" || !SAVE_SLOT_ID.test(id) || previous.has(id) ||
+        !Number.isSafeInteger(offset) || !Number.isSafeInteger(length) ||
+        offset < 0 || length < 2 || offset + length > index.length ||
+        text[start + offset] !== "{" || text[start + offset + length - 1] !== "}") return null;
+    previous.set(id, { json: text.slice(start + offset, start + offset + length), counts: [records, inventory] });
+  }
+  return { extra, previous };
+}
+
+function readSaveForChanges(text) {
+  const indexed = readIndexedSave(text);
+  if (indexed) return indexed;
+  const extra = parseJson(text, {}) ?? {};
+  const slots = storedSaveCollection(extra)?.slots ?? {};
+  return { extra, previous: new Map(Object.entries(slots).map(([id, slot]) => [id, encodeSlot(slot)])) };
+}
+
+function applySaveChanges(payload, { extra, previous }, revision) {
   const { slotIds, activeId, changes } = payload;
   if (!Array.isArray(slotIds) || slotIds.length < 1 || slotIds.length > MAX_SAVE_SLOTS ||
       new Set(slotIds).size !== slotIds.length || !slotIds.every(id => typeof id === "string" && SAVE_SLOT_ID.test(id)) ||
       typeof activeId !== "string" || !slotIds.includes(activeId) ||
       !changes || typeof changes !== "object" || Array.isArray(changes) ||
       Object.keys(changes).some(id => !slotIds.includes(id))) return null;
-  const previous = new Map();
-  if (rows[0].legacy_json !== null) {
-    const extra = parseJson(rows[0].legacy_json, {}) ?? {};
-    const legacy = safeSaveCollection(extra.saveCollection);
-    for (const [id, slot] of Object.entries(legacy?.slots ?? {})) previous.set(id, encodeSlot(slot));
-  } else {
-    for (const row of rows) {
-      if (row.id !== null) previous.set(row.id, { json: row.slot_json, counts: [row.records, row.inventory] });
-    }
-  }
-  const entries = [], counts = new Map();
+  let json = `{"schemaVersion":1,"activeId":${JSON.stringify(activeId)},"slots":{`;
+  const index = [], counts = new Map();
   for (const id of slotIds) {
     let slot = previous.get(id);
     if (Object.hasOwn(changes, id)) {
@@ -208,12 +241,20 @@ function applySaveChanges(payload, rows) {
       slot = encodeSlot(changed);
     }
     if (!slot) return null;
-    // Kept slots are already normalized JSON emitted by a successful save.
-    entries.push(`${JSON.stringify(id)}:${slot.json}`);
+    if (index.length) json += ",";
+    json += JSON.stringify(id) + ":";
+    index.push([id, json.length, slot.json.length, ...slot.counts]);
+    json += slot.json;
     counts.set(id, slot.counts);
   }
-  const json = `{"schemaVersion":1,"activeId":${JSON.stringify(activeId)},"slots":{${entries.join(",")}}}`;
-  return Buffer.byteLength(json) <= MAX_SAVE_COLLECTION_BYTES ? { json, counts: Object.fromEntries(counts) } : null;
+  json += "}}";
+  if (Buffer.byteLength(json) > MAX_SAVE_COLLECTION_BYTES) return null;
+  const header = JSON.stringify({ revision, length: json.length, slots: index });
+  const metadata = JSON.stringify({
+    ...withoutKeys(extra, ["saveCollection", "saveIndex"]), saveRevision: revision, saveFormat: INDEXED_SAVE_FORMAT
+  });
+  const extraJson = SAVE_INDEX_PREFIX + header + SAVE_COLLECTION_FIELD + json + "," + metadata.slice(1);
+  return { extraJson, counts: Object.fromEntries(counts) };
 }
 
 function checkExpectedRevision(expected) {
@@ -583,7 +624,7 @@ export class AccountStore {
   writeSavedCollection(key, json, revision, ip, now, profile = null) {
     this.saveCollectionStatement ??= this.database.prepare(`
       UPDATE accounts SET last_ip = ?, updated_at = ?, profile_json = COALESCE(?, profile_json),
-        extra_json = json_set(extra_json, '$.saveCollection', json(?), '$.saveRevision', ?, '$.saveFormat', ?)
+        extra_json = json_set(json_remove(extra_json, '$.saveIndex'), '$.saveCollection', json(?), '$.saveRevision', ?, '$.saveFormat', ?)
       WHERE key = ? AND banned_at IS NULL
     `);
     const result = this.saveCollectionStatement.run(String(ip ?? "").slice(0, 64), now, profile, json, revision, SAVE_FORMAT, key);
@@ -594,26 +635,23 @@ export class AccountStore {
     checkExpectedRevision(payload.expectedRevision);
     return this.exclusively(() => {
       beforeWrite();
-      this.syncSlotsLookup ??= this.database.prepare(`
-        SELECT a.banned_at, json_extract(a.extra_json, '$.saveRevision') AS revision,
-          CASE WHEN json_extract(a.extra_json, '$.saveFormat') IS NOT ? THEN a.extra_json END AS legacy_json,
-          slot.key AS id, slot.value AS slot_json,
-          json_array_length(slot.value, '$.state.records') AS records,
-          json_array_length(slot.value, '$.state.inventory') AS inventory
-        FROM accounts a LEFT JOIN json_each(a.extra_json, '$.saveCollection.slots') slot
-          ON json_extract(a.extra_json, '$.saveFormat') = ?
-        WHERE a.key = ?
+      this.syncSaveLookup ??= this.database.prepare("SELECT extra_json, banned_at FROM accounts WHERE key = ?");
+      this.syncSaveUpdate ??= this.database.prepare(`
+        UPDATE accounts SET last_ip = ?, updated_at = ?, profile_json = COALESCE(?, profile_json), extra_json = ?
+        WHERE key = ? AND banned_at IS NULL
       `);
       let leaderboardTouched = false;
       try {
         return runTransaction(this.database, () => {
-          const rows = this.syncSlotsLookup.all(SAVE_FORMAT, SAVE_FORMAT, account.key);
-          const row = rows[0];
+          const row = this.syncSaveLookup.get(account.key);
           if (!row || row.banned_at) throw Object.assign(new Error("Account suspended"), { statusCode: 403 });
-          const revision = nextSaveRevision(row.revision, payload.expectedRevision);
-          const collection = applySaveChanges(payload, rows);
+          const base = readSaveForChanges(row.extra_json);
+          const revision = nextSaveRevision(base.extra.saveRevision, payload.expectedRevision);
+          const collection = applySaveChanges(payload, base, revision);
           if (!collection) throw Object.assign(new Error("Invalid save collection"), { statusCode: 400 });
-          this.writeSavedCollection(account.key, collection.json, revision, ip, now, score ? jsonText(safeProfile(score)) : null);
+          const profile = score ? jsonText(safeProfile(score)) : null;
+          const result = this.syncSaveUpdate.run(String(ip ?? "").slice(0, 64), now, profile, collection.extraJson, account.key);
+          if (Number(result.changes) === 0) throw Object.assign(new Error("Account suspended"), { statusCode: 403 });
           if (score && !excluded) {
             leaderboardTouched = true;
             leaderboard.record(score, now);
@@ -633,7 +671,7 @@ export class AccountStore {
       const row = this.saveCollectionLookup.get(account.key);
       if (!row) throw Object.assign(new Error("Authentication required"), { statusCode: 401 });
       const extra = parseJson(row.extra_json, {}) ?? {};
-      const collection = extra.saveFormat === SAVE_FORMAT ? extra.saveCollection ?? null : safeSaveCollection(extra.saveCollection);
+      const collection = storedSaveCollection(extra);
       return { collection, revision: Number(extra.saveRevision) || 0 };
     });
   }

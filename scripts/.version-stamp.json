@@ -1,5 +1,5 @@
 {
-  "version": "20261120-7",
+  "version": "20261120-8",
   "hashes": {
     "admin.css": "661cc00c910ff985489921e2650dd872a10bfb8062a59fbb636e80df15abbe7d",
     "admin.js": "8607d79425caf668164946a250c44a1af8aed340d3586db033094260ec03b2ec",
@@ -16,7 +16,7 @@
     "icons.js": "f78ea716e0db0c82e6c681ed390eaf6d1b4fbd651f390e11e26baddc4ea23cde",
     "maintenance.html": "9fd40851e0056c5a9d5f1dbb8920ba9303e30878c753bd716de858bc6a21d444",
     "manifest.json": "4eb99b782403077d45f923a9fb5812cc8e72e0a239de46f7ea5f88843930d0d8",
-    "mobile-overrides.css": "c5b8963b474071fc57a31efa6334593cd5798729f43980893041787d86629474",
+    "mobile-overrides.css": "b67d440032a17520983bab009995813e328e689dfde2c58e4034aee42a25ffe0",
     "official-reward-names.js": "ed622a74be02bc80859550b9342d1d945d0e2ccdff9722824f72be608ebabdef",
     "opening-transaction.js": "5c524bf054e6ce0cc745abb07db05e953f543ed3ce3c8d0f42bc6a687d07ae12",
     "pools.js": "99e1aa9fa4c1341ecf339d32eb4edc7bcd01115d227ba054743d66d0a5aa5e1b",
@@ -30,7 +30,7 @@
     "sample-statistics.js": "127cff7d632c61ae27988e971c8bb07e40ef07d2faf704f118ef7cf0022c8e16",
     "seasonal-pools.js": "fb48f3318ebd6bf9c0eb90ac1a171dd91b95c518547ee040a88a242acf210786",
     "service-status.js": "89f37f2184b709e387038852bb4b7b49749277ec210692fe9769e3a57664f03a",
-    "styles.css": "151573c28e14d9cb99773fe04d9f3bb3b3f3d0b0d33f64d4be80da16fe1f8d34",
+    "styles.css": "5d407c04e767d65bfad174033c336ce8a4cee57fb8b277c11fa4728d40ecad39",
     "theme.css": "45ea0468988383aee94df24fc9f6dec80e0c10dce7e9e4b7c624ddb576c30ac9",
     "ui.js": "cb54f0687eb5deb75e15c5c0ce7960e2c222fddd156a600a5f59992864a45965",
     "vehicle-images.js": "254499d6e771436dbce8b362c1cc8601e661f051a6e0afca84e58a813d9d199e",

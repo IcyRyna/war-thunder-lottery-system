@@ -93,6 +93,12 @@
   #oddsModal .table-reward { gap: 9px; }
   #oddsModal .pool-toggle { padding: 0; min-height: 36px; }
   #oddsModal .pool-expanded > td { padding: 8px 0 14px; }
+  #oddsModal .pool-expanded .probability-item-list {
+    grid-template-columns: repeat(auto-fill, minmax(min(116px, 100%), 1fr));
+    gap: 6px;
+  }
+  #oddsModal .pool-expanded .probability-item { grid-template-columns: 32px minmax(0, 1fr); column-gap: 5px; padding: 6px; }
+  #oddsModal .pool-expanded .probability-item-art { height: 34px; padding: 1px; }
 }
 
 @media (max-width: 540px) {

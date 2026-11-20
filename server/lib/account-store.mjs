@@ -178,19 +178,42 @@ export function safeSaveCollection(value, encoded) {
   return encodeSaveCollection(entries, value.activeId, encoded);
 }
 
-function applySaveChanges(payload, extra, encoded) {
+function encodeSlot(slot) {
+  return { json: JSON.stringify(slot), counts: [slot.state.records.length, slot.state.inventory.length] };
+}
+
+function applySaveChanges(payload, rows) {
   const { slotIds, activeId, changes } = payload;
   if (!Array.isArray(slotIds) || slotIds.length < 1 || slotIds.length > MAX_SAVE_SLOTS ||
       new Set(slotIds).size !== slotIds.length || !slotIds.every(id => typeof id === "string" && SAVE_SLOT_ID.test(id)) ||
       typeof activeId !== "string" || !slotIds.includes(activeId) ||
       !changes || typeof changes !== "object" || Array.isArray(changes) ||
       Object.keys(changes).some(id => !slotIds.includes(id))) return null;
-  const previous = (extra.saveFormat === SAVE_FORMAT ? extra.saveCollection : safeSaveCollection(extra.saveCollection))?.slots ?? {};
-  const entries = slotIds.map(id => {
-    const existing = Object.hasOwn(previous, id) ? previous[id] : null;
-    return [id, Object.hasOwn(changes, id) ? safeSaveSlot(id, changes[id], existing) : existing];
-  });
-  return encodeSaveCollection(entries, activeId, encoded);
+  const previous = new Map();
+  if (rows[0].legacy_json !== null) {
+    const extra = parseJson(rows[0].legacy_json, {}) ?? {};
+    const legacy = safeSaveCollection(extra.saveCollection);
+    for (const [id, slot] of Object.entries(legacy?.slots ?? {})) previous.set(id, encodeSlot(slot));
+  } else {
+    for (const row of rows) {
+      if (row.id !== null) previous.set(row.id, { json: row.slot_json, counts: [row.records, row.inventory] });
+    }
+  }
+  const entries = [], counts = new Map();
+  for (const id of slotIds) {
+    let slot = previous.get(id);
+    if (Object.hasOwn(changes, id)) {
+      const changed = safeSaveSlot(id, changes[id], slot && parseJson(slot.json, null));
+      if (!changed) return null;
+      slot = encodeSlot(changed);
+    }
+    if (!slot) return null;
+    // Kept slots are already normalized JSON emitted by a successful save.
+    entries.push(`${JSON.stringify(id)}:${slot.json}`);
+    counts.set(id, slot.counts);
+  }
+  const json = `{"schemaVersion":1,"activeId":${JSON.stringify(activeId)},"slots":{${entries.join(",")}}}`;
+  return Buffer.byteLength(json) <= MAX_SAVE_COLLECTION_BYTES ? { json, counts: Object.fromEntries(counts) } : null;
 }
 
 function checkExpectedRevision(expected) {
@@ -571,26 +594,31 @@ export class AccountStore {
     checkExpectedRevision(payload.expectedRevision);
     return this.exclusively(() => {
       beforeWrite();
-      this.saveCollectionLookup ??= this.database.prepare("SELECT extra_json, banned_at FROM accounts WHERE key = ?");
+      this.syncSlotsLookup ??= this.database.prepare(`
+        SELECT a.banned_at, json_extract(a.extra_json, '$.saveRevision') AS revision,
+          CASE WHEN json_extract(a.extra_json, '$.saveFormat') IS NOT ? THEN a.extra_json END AS legacy_json,
+          slot.key AS id, slot.value AS slot_json,
+          json_array_length(slot.value, '$.state.records') AS records,
+          json_array_length(slot.value, '$.state.inventory') AS inventory
+        FROM accounts a LEFT JOIN json_each(a.extra_json, '$.saveCollection.slots') slot
+          ON json_extract(a.extra_json, '$.saveFormat') = ?
+        WHERE a.key = ?
+      `);
       let leaderboardTouched = false;
       try {
         return runTransaction(this.database, () => {
-          const row = this.saveCollectionLookup.get(account.key);
+          const rows = this.syncSlotsLookup.all(SAVE_FORMAT, SAVE_FORMAT, account.key);
+          const row = rows[0];
           if (!row || row.banned_at) throw Object.assign(new Error("Account suspended"), { statusCode: 403 });
-          const extra = parseJson(row.extra_json, {}) ?? {};
-          const revision = nextSaveRevision(extra.saveRevision, payload.expectedRevision);
-          const encoded = {};
-          const collection = applySaveChanges(payload, extra, encoded);
+          const revision = nextSaveRevision(row.revision, payload.expectedRevision);
+          const collection = applySaveChanges(payload, rows);
           if (!collection) throw Object.assign(new Error("Invalid save collection"), { statusCode: 400 });
-          this.writeSavedCollection(account.key, encoded.json, revision, ip, now, score ? jsonText(safeProfile(score)) : null);
+          this.writeSavedCollection(account.key, collection.json, revision, ip, now, score ? jsonText(safeProfile(score)) : null);
           if (score && !excluded) {
             leaderboardTouched = true;
             leaderboard.record(score, now);
           }
-          const counts = Object.fromEntries(Object.entries(collection.slots).map(([id, slot]) => [
-            id, [slot.state.records.length, slot.state.inventory.length]
-          ]));
-          return { revision, counts };
+          return { revision, counts: collection.counts };
         });
       } catch (error) {
         if (leaderboardTouched) leaderboard.resetCache();
@@ -601,7 +629,7 @@ export class AccountStore {
 
   async saveCollectionFor(account) {
     return this.exclusively(async () => {
-      this.saveCollectionLookup ??= this.database.prepare("SELECT extra_json, banned_at FROM accounts WHERE key = ?");
+      this.saveCollectionLookup ??= this.database.prepare("SELECT extra_json FROM accounts WHERE key = ?");
       const row = this.saveCollectionLookup.get(account.key);
       if (!row) throw Object.assign(new Error("Authentication required"), { statusCode: 401 });
       const extra = parseJson(row.extra_json, {}) ?? {};

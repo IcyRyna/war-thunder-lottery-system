@@ -167,6 +167,8 @@ test("增量同步只改目标槽位，并与排行榜原子提交", async t => 
   const registered = await f.request("/api/account/register", { username: "增量玩家", password });
   const headers = { Cookie: registered.response.headers.get("set-cookie").split(";")[0] };
   const initial = await f.request("/api/saves", { collection: collection(2), expectedRevision: 0 }, headers, "PUT");
+  // Reproduce a cloud save written by the previous release before the format marker existed.
+  f.stores.accounts.database.prepare("UPDATE accounts SET extra_json = json_remove(extra_json, '$.saveFormat') WHERE key = ?").run("增量玩家");
   const slots = initial.data.collection.slots;
   const slot = slots["save-1"];
   const reward = { ...slot.state.records[0], time: 2 };

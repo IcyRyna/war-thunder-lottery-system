@@ -1,5 +1,5 @@
 {
-  "version": "20261120-6",
+  "version": "20261120-7",
   "hashes": {
     "admin.css": "661cc00c910ff985489921e2650dd872a10bfb8062a59fbb636e80df15abbe7d",
     "admin.js": "8607d79425caf668164946a250c44a1af8aed340d3586db033094260ec03b2ec",
@@ -30,7 +30,7 @@
     "sample-statistics.js": "127cff7d632c61ae27988e971c8bb07e40ef07d2faf704f118ef7cf0022c8e16",
     "seasonal-pools.js": "fb48f3318ebd6bf9c0eb90ac1a171dd91b95c518547ee040a88a242acf210786",
     "service-status.js": "89f37f2184b709e387038852bb4b7b49749277ec210692fe9769e3a57664f03a",
-    "styles.css": "e698a10dd6fa08abb94e635f543f1abcd276c4d1ca44f7565d3ec6ecd4834e17",
+    "styles.css": "151573c28e14d9cb99773fe04d9f3bb3b3f3d0b0d33f64d4be80da16fe1f8d34",
     "theme.css": "45ea0468988383aee94df24fc9f6dec80e0c10dce7e9e4b7c624ddb576c30ac9",
     "ui.js": "cb54f0687eb5deb75e15c5c0ce7960e2c222fddd156a600a5f59992864a45965",
     "vehicle-images.js": "254499d6e771436dbce8b362c1cc8601e661f051a6e0afca84e58a813d9d199e",

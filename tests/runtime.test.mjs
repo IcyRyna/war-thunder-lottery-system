@@ -162,6 +162,60 @@ test("云存档五槽往返保留券库结果，并拒绝缺版本与并发覆�
   assert.equal((await f.request("/api/saves", undefined, { Cookie: second.response.headers.get("set-cookie").split(";")[0] })).data.collection, null);
 });
 
+test("增量同步只改目标槽位，并与排行榜原子提交", async t => {
+  const f = await fixture(t);
+  const registered = await f.request("/api/account/register", { username: "增量玩家", password });
+  const headers = { Cookie: registered.response.headers.get("set-cookie").split(";")[0] };
+  const initial = await f.request("/api/saves", { collection: collection(2), expectedRevision: 0 }, headers, "PUT");
+  const slots = initial.data.collection.slots;
+  const slot = slots["save-1"];
+  const reward = { ...slot.state.records[0], time: 2 };
+  const payload = {
+    expectedRevision: 1, season: 1, activeId: slot.id, slotIds: [slot.id, "save-2"],
+    changes: {
+      [slot.id]: { ...slot, state: {
+        ...slot.state, totalOpened: 1_000,
+        records: { length: 2, offset: 1, edits: [[0, reward]] },
+        inventory: { length: 1, offset: 0, edits: [[0, { ...reward, quantity: 2 }]] }
+      } }
+    },
+    score: { opened: 1_000, spent: 60_000_000, epic: 1 }
+  };
+  const accepted = await f.request("/api/saves/sync", payload, headers);
+  assert.equal(accepted.response.status, 200);
+  assert.deepEqual(accepted.data, { revision: 2, counts: { "save-1": [2, 1], "save-2": [1, 1] } });
+  const current = (await f.request("/api/saves", undefined, headers)).data;
+  assert.deepEqual(current.collection.slots["save-2"], slots["save-2"]);
+  assert.deepEqual(current.collection.slots[slot.id].state.records.map(item => item.time), [2, 1]);
+  assert.equal(current.collection.slots[slot.id].state.inventory[0].quantity, 2);
+  assert.equal((await f.request("/api/leaderboard")).data.shipped[0].epic, 1);
+  assert.equal((await f.request("/api/saves/sync", payload, headers)).data.code, "SAVE_CONFLICT");
+  assert.equal((await f.request("/api/saves/sync", { ...payload, expectedRevision: 2, season: 2 }, headers)).data.code, "SEASON_CHANGED");
+
+  const bad = structuredClone(payload);
+  bad.expectedRevision = 2;
+  bad.changes[slot.id].state.records = { length: 4, offset: 1, edits: [] };
+  assert.equal((await f.request("/api/saves/sync", bad, headers)).response.status, 400);
+  const board = f.stores.leaderboard;
+  const record = board.record.bind(board);
+  board.record = (score, now) => {
+    record(score, now);
+    throw new Error("fixture leaderboard write failure");
+  };
+  const next = { ...payload, changes: {}, expectedRevision: 2, score: { ...payload.score, epic: 2 } };
+  assert.equal((await f.request("/api/saves/sync", next, headers)).response.status, 500);
+  assert.deepEqual((await f.request("/api/saves", undefined, headers)).data, current);
+  assert.equal((await f.request("/api/leaderboard")).data.shipped[0].epic, 1);
+  board.record = record;
+  const excluded = await f.request("/api/saves/sync", {
+    ...next, activeId: "save-2", slotIds: ["save-2"], score: { ...next.score, customOddsEnabled: true }
+  }, headers);
+  assert.equal(excluded.response.status, 200);
+  assert.equal((await f.request("/api/leaderboard")).data.shipped[0].epic, 1);
+  const afterRemoval = (await f.request("/api/saves", undefined, headers)).data;
+  assert.deepEqual(afterRemoval.collection, { ...current.collection, activeId: "save-2", slots: { "save-2": slots["save-2"] } });
+});
+
 test("注册校验、无效 JSON、跨站请求、未知资源和本地模式", async t => {
   const f = await fixture(t);
   assert.equal((await f.request("/api/account/register", "{" )).response.status, 400);

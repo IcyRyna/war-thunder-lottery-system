@@ -3159,17 +3159,15 @@ window.LotteryCloud.init({
     state = loadState(); warehouseFilter = 'all'; resetOpeningStage();
     restoreOpeningStage(); renderSeasonNavBadge(); renderDashboard(); renderSaveSlots(); renderHistory();
   },
-  getProfile: () => {
-    const slots = Object.values(loadSaveCollection().slots);
+  getProfile: (includeInventory = true, source = loadSaveCollection()) => {
+    const slots = Object.values(source.slots);
     const stats = slots.reduce((sum, slot) => {
       const ranked = slotRankedStats(slot);
       return { opened: sum.opened + ranked.opened, spent: sum.spent + ranked.spent, epic: sum.epic + ranked.epic };
     }, { opened: 0, spent: 0, epic: 0 });
-    return {
-      ...stats,
-      customOddsEnabled: hasAnyCustomOddsEnabled(),
-      profile: { inventory: compactInventory(slots.flatMap(slot => slot.state.inventory || [])) }
-    };
+    const profile = { ...stats, customOddsEnabled: hasAnyCustomOddsEnabled() };
+    if (includeInventory) profile.profile = { inventory: compactInventory(slots.flatMap(slot => slot.state.inventory || [])) };
+    return profile;
   },
   updateAvailability: () => setButtonsDisabled(isOpening),
   renderAdminEntry,

@@ -2,7 +2,7 @@ import { HttpError, RateLimiter, adminSessionCookie, adminSessionToken, clientIp
 
 export function createApiHandler(config, stores) {
   const { accounts, presence, leaderboard, announcements, ipGeo, service, seasons } = stores;
-  const playerRoutes = new Set(["GET /api/presence", "POST /api/presence", "GET /api/announcement", "GET /api/seasons", "GET /api/warehouse/archive", "POST /api/account/register", "POST /api/account/login", "GET /api/account/session", "GET /api/saves", "PUT /api/saves", "GET /api/leaderboard", "POST /api/leaderboard"]);
+  const playerRoutes = new Set(["GET /api/presence", "POST /api/presence", "GET /api/announcement", "GET /api/seasons", "GET /api/warehouse/archive", "POST /api/account/register", "POST /api/account/login", "GET /api/account/session", "GET /api/saves", "PUT /api/saves", "POST /api/saves/sync", "GET /api/leaderboard", "POST /api/leaderboard"]);
   const limiter = new RateLimiter();
   const startedAt = Date.now();
   let activeWrites = 0;
@@ -25,6 +25,10 @@ export function createApiHandler(config, stores) {
     if (activeWrites >= config.profileWriteQueueLimit) throw new HttpError(503, "同步繁忙，请稍后重试", "WRITE_CAPACITY");
     activeWrites++; try { return await operation(); } finally { activeWrites--; }
   };
+  const assertWritable = (season) => {
+    if (seasons.isRollingOver()) throw new HttpError(503, "正在进行赛季封存切换，请稍候刷新重试", "ROLLOVER_IN_PROGRESS");
+    seasons.assertWritableSeason(season);
+  };
   async function dispatch(req, res, url) {
     const route = `${req.method} ${url.pathname}`;
     const compact = req.headers["x-silver-box-compact"] === "1";
@@ -35,6 +39,7 @@ export function createApiHandler(config, stores) {
       const seasonState = !config.localOnly && seasons ? seasons.state() : { currentSeason: 1, seasons: [{ id: 1, code: "S1", name: "S1 赛季", status: "active", startedAt: null, sealedAt: null }] };
       const adminEntry = !config.localOnly && databaseAvailable ? await adminEntryFor(req) : "";
       const body = { status: healthy ? "ok" : "degraded", localOnly: config.localOnly, databaseAvailable, serviceEnabled: config.localOnly || service.isEnabled(), releaseId: config.releaseId, currentSeason: seasonState.currentSeason, seasons: seasonState.seasons, serverTime: new Date().toISOString(), uptime: Math.floor((Date.now() - startedAt) / 1000) };
+      if (!config.localOnly) body.saveSync = 1;
       if (adminEntry) body.adminEntry = adminEntry;
       return json(res, healthy ? 200 : 503, body);
     }
@@ -87,6 +92,26 @@ export function createApiHandler(config, stores) {
           return json(res, 200, compact ? { revision: saved.revision } : saved, { "X-Silver-Box-Season": String(seasons.state().currentSeason) });
         });
       }
+      case "POST /api/saves/sync": {
+        const account = await authenticate(req);
+        limited(req, "saves", 24, 60000, account.key);
+        return write(async () => {
+          const payload = await read(req);
+          const beforeWrite = () => assertWritable(payload.season);
+          let score;
+          try {
+            limited(req, "leaderboard", 18, 60000, account.key);
+            score = leaderboard.validate({ ...payload.score, username: account.username });
+          } catch (error) {
+            // As with the separate leaderboard request, a rejected score must not block a valid cloud save.
+            if (error.statusCode !== 400 && error.code !== "RATE_LIMITED" && error.code !== "RATE_CAPACITY") throw error;
+          }
+          const saved = await accounts.syncCollection(account, payload, {
+            ip: clientIp(req, config), beforeWrite, leaderboard, score, excluded: payload.score?.customOddsEnabled === true
+          });
+          return json(res, 200, saved, { "X-Silver-Box-Season": String(seasons.state().currentSeason) });
+        });
+      }
       case "GET /api/warehouse/archive": {
         const account = await authenticate(req);
         return json(res, 200, await seasons.playerArchive(account.key, url.searchParams.get("season")));
@@ -94,8 +119,7 @@ export function createApiHandler(config, stores) {
       case "GET /api/leaderboard": return json(res, 200, seasons.leaderboardFor(url.searchParams.get("season")));
       case "POST /api/leaderboard": {
         const account = await authenticate(req); limited(req, "leaderboard", 18, 60000, account.key); const payload = await read(req);
-        if (seasons.isRollingOver()) throw new HttpError(503, "正在进行赛季封存切换，请稍候刷新重试", "ROLLOVER_IN_PROGRESS");
-        seasons.assertWritableSeason(payload.season);
+        assertWritable(payload.season);
         const next = leaderboard.validate({ ...payload, username: account.username });
         return write(async () => {
           await accounts.updateProfile(account, { ...next, inventory: payload.profile?.inventory || [] }, clientIp(req, config));

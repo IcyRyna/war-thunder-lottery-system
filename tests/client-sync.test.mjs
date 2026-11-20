@@ -19,7 +19,7 @@ async function client(server, cache = new Map()) {
     server.requests.push(url);
     if (!server.online) throw new TypeError("Offline");
     let status = 200, data = {};
-    if (url === "/api/health") data = { localOnly: false, serviceEnabled: server.serviceEnabled };
+    if (url === "/api/health") data = { localOnly: false, serviceEnabled: server.serviceEnabled, saveSync: server.saveSync };
     else if (!server.serviceEnabled) { status = 503; data = { error: '玩家服务已关闭', code: 'SERVICE_DISABLED' }; }
     else if (url === "/api/account/session") {
       if (server.username) data = { username: server.username };
@@ -28,7 +28,11 @@ async function client(server, cache = new Map()) {
       server.username = JSON.parse(options.body).username;
       data = { username: server.username };
     } else if (url === "/api/account/logout") server.username = null;
-    else if (url === "/api/saves" && options.method === "PUT") {
+    else if (url === "/api/saves/sync") {
+      const payload = JSON.parse(options.body);
+      server.lastSync = payload;
+      data = { revision: ++server.revision, counts: server.syncCounts };
+    } else if (url === "/api/saves" && options.method === "PUT") {
       server.putCount++;
       if (server.hold) await server.hold;
       const payload = JSON.parse(options.body);
@@ -54,6 +58,33 @@ async function client(server, cache = new Map()) {
   const change = opened => { adapter.setCollection(seed(opened)); cloud.markDirty(); };
   return { cloud, cache, element, current: () => current, change, events, intervals, timers };
 }
+
+test("新版同步只发送有变动的槽位和奖品行，并在一次请求中提交成绩", async () => {
+  const server = serverState();
+  server.saveSync = 1;
+  server.revision = 1;
+  server.collection = seed(1);
+  const main = server.collection.slots["save-1"];
+  main.state.records = [{ name: "旧奖励", time: 1 }];
+  main.state.inventory = [{ name: "旧奖励", quantity: 1, time: 1 }];
+  server.collection.slots.cold = { ...structuredClone(main), id: "cold" };
+  server.syncCounts = { "save-1": [2, 1], cold: [1, 1] };
+  const c = await client(server);
+  const next = structuredClone(c.current());
+  const nextState = next.slots["save-1"].state;
+  nextState.records.unshift({ name: "新奖励", time: 2 });
+  nextState.inventory[0].quantity = 2;
+  c.cloud.replaceCollection(next);
+  await c.cloud.flush();
+  assert.deepEqual(Object.keys(server.lastSync.changes), ["save-1"]);
+  assert.deepEqual(server.lastSync.changes["save-1"].state.records, { length: 2, offset: 1, edits: [[0, nextState.records[0]]] });
+  assert.deepEqual(server.lastSync.changes["save-1"].state.inventory, nextState.inventory);
+  assert.equal(server.lastSync.expectedRevision, 1);
+  assert.equal(server.lastSync.score.opened, 1);
+  assert.equal(server.requests.filter(route => route === "/api/saves/sync").length, 1);
+  assert.ok(!server.requests.includes("/api/leaderboard"));
+  assert.equal(server.putCount, 0);
+});
 
 test('关闭时只检查健康状态，不登录或同步，恢复后继续账号云存档', async () => {
   const server = serverState(); server.serviceEnabled = false; server.collection = seed(20); server.revision = 3;

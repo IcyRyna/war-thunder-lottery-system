@@ -14,6 +14,8 @@ const MAX_SAVE_SLOTS = 5;
 const MAX_SAVE_RECORDS = 100;
 const MAX_SAVE_INVENTORY = 5_000;
 const MAX_SAVE_COLLECTION_BYTES = 900_000;
+const SAVE_FORMAT = 1;
+const SAVE_SLOT_ID = /^[a-zA-Z0-9_-]{1,64}$/;
 const MAX_MONEY_VALUE = 999_999_999_999;
 export const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const RARITY_VALUES = new Set(["common", "rare", "epic", "legendary"]);
@@ -92,18 +94,38 @@ export function safeStoredReward(value) {
   };
 }
 
-function safeSaveState(value) {
+function safeRewardList(value, previous, limit) {
+  if (value === undefined) return [];
+  if (Array.isArray(value)) return value.length <= limit ? value.map(safeStoredReward).filter(Boolean) : null;
+  if (!Array.isArray(previous) || !value || typeof value !== "object") return null;
+  const { length, offset, edits } = value;
+  if (!Number.isInteger(length) || length < 0 || length > limit ||
+      !Number.isInteger(offset) || offset < 0 || offset > length || !Array.isArray(edits) || edits.length > length) return null;
+  const result = new Array(length);
+  for (let i = offset; i < length && i - offset < previous.length; i++) result[i] = previous[i - offset];
+  let last = -1;
+  for (const edit of edits) {
+    if (!Array.isArray(edit) || edit.length !== 2) return null;
+    const [index, reward] = edit;
+    if (!Number.isInteger(index) || index <= last || index >= length) return null;
+    const item = safeStoredReward(reward);
+    if (!item) return null;
+    result[index] = item;
+    last = index;
+  }
+  for (const item of result) if (!item) return null;
+  return result;
+}
+
+function safeSaveState(value, previous) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   for (const key of ["balance", "totalOpened", "totalSpent", "epicOrBetter"]) {
     if (value[key] !== undefined && (!Number.isSafeInteger(value[key]) || value[key] < 0)) return null;
   }
   if (Number(value.balance) > MAX_MONEY_VALUE || Number(value.totalSpent) > MAX_MONEY_VALUE) return null;
-  if (value.records !== undefined && !Array.isArray(value.records)) return null;
-  if (value.inventory !== undefined && !Array.isArray(value.inventory)) return null;
-  if (Array.isArray(value.records) && value.records.length > MAX_SAVE_RECORDS) return null;
-  if (Array.isArray(value.inventory) && value.inventory.length > MAX_SAVE_INVENTORY) return null;
-  const records = Array.isArray(value.records) ? value.records.map(safeStoredReward).filter(Boolean) : [];
-  const inventory = Array.isArray(value.inventory) ? value.inventory.map(safeStoredReward).filter(Boolean) : [];
+  const records = safeRewardList(value.records, previous?.records, MAX_SAVE_RECORDS);
+  const inventory = safeRewardList(value.inventory, previous?.inventory, MAX_SAVE_INVENTORY);
+  if (!records || !inventory) return null;
   const savedState = {
     balance: saveInteger(value.balance, 10_000_000, 0, MAX_MONEY_VALUE),
     totalOpened: saveInteger(value.totalOpened, 0, 0, Number.MAX_SAFE_INTEGER),
@@ -122,39 +144,64 @@ function safeSaveState(value) {
   return savedState;
 }
 
+function safeSaveSlot(id, slot, previous) {
+  if (!SAVE_SLOT_ID.test(id) || !slot || typeof slot !== "object" || Array.isArray(slot)) return null;
+  const state = safeSaveState(slot.state, previous?.state);
+  return state && { id, name: saveText(slot.name, 48) || id, updatedAt: saveInteger(slot.updatedAt, 0, 0, Number.MAX_SAFE_INTEGER), state };
+}
+
+function encodeSaveCollection(entries, requestedActiveId, encoded) {
+  if (!entries.length || entries.length > MAX_SAVE_SLOTS || entries.some(([, slot]) => !slot)) return null;
+  const slots = Object.fromEntries(entries);
+  const activeId = String(requestedActiveId ?? "").trim();
+  const collection = {
+    schemaVersion: 1,
+    activeId: Object.hasOwn(slots, activeId) ? activeId : entries[0][0],
+    slots
+  };
+  const json = JSON.stringify(collection);
+  if (Buffer.byteLength(json) > MAX_SAVE_COLLECTION_BYTES) return null;
+  if (encoded) encoded.json = json;
+  return collection;
+}
+
 export function safeSaveCollection(value, encoded) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const slots = value.slots;
   if (!slots || typeof slots !== "object" || Array.isArray(slots)) return null;
   const sourceEntries = Object.entries(slots);
   if (sourceEntries.length > MAX_SAVE_SLOTS) return null;
-  const entries = sourceEntries
-    .map(([id, slot]) => {
-      const slotId = saveText(id, 64);
-      if (!/^[a-zA-Z0-9_-]{1,64}$/.test(slotId) || !slot || typeof slot !== "object" || Array.isArray(slot)) return null;
-      const name = saveText(slot.name, 48) || slotId;
-      const state = safeSaveState(slot.state);
-      if (!state) return null;
-      return [slotId, {
-        id: slotId,
-        name,
-        updatedAt: saveInteger(slot.updatedAt, 0, 0, Number.MAX_SAFE_INTEGER),
-        state
-      }];
-    })
-    .filter(Boolean);
-  if (!entries.length || entries.length !== sourceEntries.length) return null;
-  const normalizedSlots = Object.fromEntries(entries);
-  const requestedActiveId = String(value.activeId ?? "").trim();
-  const collection = {
-    schemaVersion: 1,
-    activeId: normalizedSlots[requestedActiveId] ? requestedActiveId : entries[0][0],
-    slots: normalizedSlots
-  };
-  const json = JSON.stringify(collection);
-  if (Buffer.byteLength(json) > MAX_SAVE_COLLECTION_BYTES) return null;
-  if (encoded) encoded.json = json;
-  return collection;
+  const entries = sourceEntries.map(([id, slot]) => {
+    const key = saveText(id, 64);
+    return [key, safeSaveSlot(key, slot)];
+  });
+  return encodeSaveCollection(entries, value.activeId, encoded);
+}
+
+function applySaveChanges(payload, extra, encoded) {
+  const { slotIds, activeId, changes } = payload;
+  if (!Array.isArray(slotIds) || slotIds.length < 1 || slotIds.length > MAX_SAVE_SLOTS ||
+      new Set(slotIds).size !== slotIds.length || !slotIds.every(id => typeof id === "string" && SAVE_SLOT_ID.test(id)) ||
+      typeof activeId !== "string" || !slotIds.includes(activeId) ||
+      !changes || typeof changes !== "object" || Array.isArray(changes) ||
+      Object.keys(changes).some(id => !slotIds.includes(id))) return null;
+  const previous = (extra.saveFormat === SAVE_FORMAT ? extra.saveCollection : safeSaveCollection(extra.saveCollection))?.slots ?? {};
+  const entries = slotIds.map(id => {
+    const existing = Object.hasOwn(previous, id) ? previous[id] : null;
+    return [id, Object.hasOwn(changes, id) ? safeSaveSlot(id, changes[id], existing) : existing];
+  });
+  return encodeSaveCollection(entries, activeId, encoded);
+}
+
+function checkExpectedRevision(expected) {
+  if (expected === undefined) throw Object.assign(new Error("请刷新页面后同步存档"), { statusCode: 428, code: "SAVE_REVISION_REQUIRED" });
+  if (!Number.isSafeInteger(expected) || expected < 0) throw Object.assign(new Error("Invalid save revision"), { statusCode: 400 });
+}
+
+function nextSaveRevision(actual, expected) {
+  const revision = Number(actual) || 0;
+  if (revision !== expected) throw Object.assign(new Error("云端存档已经更新，请选择保留的版本"), { statusCode: 409, code: "SAVE_CONFLICT" });
+  return revision + 1;
 }
 
 export function jsonText(value, fallback = {}) {
@@ -494,37 +541,72 @@ export class AccountStore {
   }
 
   async saveCollection(account, collection, ip, expectedRevision, now = Date.now()) {
-    if (expectedRevision === undefined) throw Object.assign(new Error("请刷新页面后同步存档"), { statusCode: 428, code: "SAVE_REVISION_REQUIRED" });
-    if (!Number.isSafeInteger(expectedRevision) || expectedRevision < 0) throw Object.assign(new Error("Invalid save revision"), { statusCode: 400 });
+    checkExpectedRevision(expectedRevision);
     const encoded = {};
     const nextCollection = safeSaveCollection(collection, encoded);
     if (!nextCollection) throw Object.assign(new Error("Invalid save collection"), { statusCode: 400 });
-    const safeIp = String(ip ?? "").slice(0, 64);
     return this.exclusively(() => {
       this.saveRevisionLookup ??= this.database.prepare("SELECT json_extract(extra_json, '$.saveRevision') AS revision, banned_at FROM accounts WHERE key = ?");
-      this.saveCollectionStatement ??= this.database.prepare(`
-        UPDATE accounts SET last_ip = ?, extra_json = json_set(extra_json, '$.saveCollection', json(?), '$.saveRevision', ?), updated_at = ?
-        WHERE key = ? AND banned_at IS NULL
-      `);
       return runTransaction(this.database, () => {
         const row = this.saveRevisionLookup.get(account.key);
         if (!row || row.banned_at) throw Object.assign(new Error("Account suspended"), { statusCode: 403 });
-        const revision = Number(row.revision) || 0;
-        if (revision !== expectedRevision) throw Object.assign(new Error("云端存档已经更新，请选择保留的版本"), { statusCode: 409, code: "SAVE_CONFLICT" });
-        const result = this.saveCollectionStatement.run(safeIp, encoded.json, revision + 1, now, account.key);
-        if (Number(result.changes) === 0) throw Object.assign(new Error("Account suspended"), { statusCode: 403 });
-        return { collection: nextCollection, revision: revision + 1 };
+        const revision = nextSaveRevision(row.revision, expectedRevision);
+        this.writeSavedCollection(account.key, encoded.json, revision, ip, now);
+        return { collection: nextCollection, revision };
       });
+    });
+  }
+
+  writeSavedCollection(key, json, revision, ip, now, profile = null) {
+    this.saveCollectionStatement ??= this.database.prepare(`
+      UPDATE accounts SET last_ip = ?, updated_at = ?, profile_json = COALESCE(?, profile_json),
+        extra_json = json_set(extra_json, '$.saveCollection', json(?), '$.saveRevision', ?, '$.saveFormat', ?)
+      WHERE key = ? AND banned_at IS NULL
+    `);
+    const result = this.saveCollectionStatement.run(String(ip ?? "").slice(0, 64), now, profile, json, revision, SAVE_FORMAT, key);
+    if (Number(result.changes) === 0) throw Object.assign(new Error("Account suspended"), { statusCode: 403 });
+  }
+
+  async syncCollection(account, payload, { ip, beforeWrite, leaderboard, score, excluded }, now = Date.now()) {
+    checkExpectedRevision(payload.expectedRevision);
+    return this.exclusively(() => {
+      beforeWrite();
+      this.saveCollectionLookup ??= this.database.prepare("SELECT extra_json, banned_at FROM accounts WHERE key = ?");
+      let leaderboardTouched = false;
+      try {
+        return runTransaction(this.database, () => {
+          const row = this.saveCollectionLookup.get(account.key);
+          if (!row || row.banned_at) throw Object.assign(new Error("Account suspended"), { statusCode: 403 });
+          const extra = parseJson(row.extra_json, {}) ?? {};
+          const revision = nextSaveRevision(extra.saveRevision, payload.expectedRevision);
+          const encoded = {};
+          const collection = applySaveChanges(payload, extra, encoded);
+          if (!collection) throw Object.assign(new Error("Invalid save collection"), { statusCode: 400 });
+          this.writeSavedCollection(account.key, encoded.json, revision, ip, now, score ? jsonText(safeProfile(score)) : null);
+          if (score && !excluded) {
+            leaderboardTouched = true;
+            leaderboard.record(score, now);
+          }
+          const counts = Object.fromEntries(Object.entries(collection.slots).map(([id, slot]) => [
+            id, [slot.state.records.length, slot.state.inventory.length]
+          ]));
+          return { revision, counts };
+        });
+      } catch (error) {
+        if (leaderboardTouched) leaderboard.resetCache();
+        throw error;
+      }
     });
   }
 
   async saveCollectionFor(account) {
     return this.exclusively(async () => {
-      this.saveCollectionLookup ??= this.database.prepare("SELECT extra_json FROM accounts WHERE key = ?");
+      this.saveCollectionLookup ??= this.database.prepare("SELECT extra_json, banned_at FROM accounts WHERE key = ?");
       const row = this.saveCollectionLookup.get(account.key);
       if (!row) throw Object.assign(new Error("Authentication required"), { statusCode: 401 });
-      const extra = parseJson(row.extra_json, {});
-      return { collection: safeSaveCollection(extra.saveCollection), revision: Number(extra.saveRevision) || 0 };
+      const extra = parseJson(row.extra_json, {}) ?? {};
+      const collection = extra.saveFormat === SAVE_FORMAT ? extra.saveCollection ?? null : safeSaveCollection(extra.saveCollection);
+      return { collection, revision: Number(extra.saveRevision) || 0 };
     });
   }
 

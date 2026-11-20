@@ -1,15 +1,15 @@
 {
-  "version": "20261120-1",
+  "version": "20261120-2",
   "hashes": {
     "admin.css": "2c3c0625e75b19b5700f5b6ab2cef2358bf2aa76b202d49bbf36d17d7cd209d0",
     "admin.js": "56bd943f492edbaa8e332b876cc4b39144dddd2c001d314a4cf79fd7149ba3b3",
-    "app.js": "dbb61e5f598d21001f98ae78f38f880a0eacc9f64b578677e4fb28515263c78e",
+    "app.js": "89afa7a2259414be0219fac843e99feb939e7755705f6ae207f0b38a5d402c06",
     "assets/app-icon-180.png": "f797da78cb5e4d45770739bd7721b9233d0d2cff30fe2ee0b377c52ede23c2ef",
     "assets/app-icon-192.png": "1877185aae6ab8f3e3040ef23291e472f93b05ab72ec44f279f65ade91345142",
     "assets/app-icon-512.png": "4748fc6c11bce58de770cad6de5f550f3fea37808d068cb10c876282a6d7bbd5",
     "assets/app-icon-maskable-512.png": "afb9a4063e10e9fb20939f7f9a63d765652f3e0642d8f4c05e96a3f14db95396",
     "assets/fonts/noto-sans-sc-ui.woff2": "0eed94d5083bb292d0c57fb40274527c491e407c91ff3e5977ae4c56f89c3793",
-    "client-sync.js": "20e064a5d05d3173059113449a56cdd87e855b8521dd32aa9694ba03851b2913",
+    "client-sync.js": "afb92751f0cfa256af7f6b530c0bf40bf997ff11b2552544c08e6d91c825e619",
     "collectible-images.js": "ac4eed944c79576e4b5d050fe73fa436044043c2e3ae603331a3a8c4d83f9cdb",
     "collectible-local-presentations.js": "185efacf83e2560ffe06e42d483b5d31141dbb35243f027bb38087c2a603a123",
     "delivery-rules.js": "53c52a2078965d442e7b54d176e12fde17dd20b21313ce95d6454c3a56bccf80",

@@ -20,6 +20,7 @@
   let adapter, mode = "pending", username = "", ready = false, dirty = false, revision = 0, sequence = 0;
   let generation = 0, pending = null, timer = null, conflict = false, registering = false, localSeed, retryDelay = 3000, firstDirtyAt = 0;
   let servicePaused = false, presenceTimer = null, serviceTimer = null, checkingService = null;
+  let incrementalSync = false, cloudCheckpoint = null;
   let adminEntryHref = "";
   function updateAdminEntry(href) {
     adminEntryHref = typeof href === "string" ? href : "";
@@ -42,6 +43,7 @@
     }
     const previous = currentSeason;
     currentSeason = nextSeason;
+    cloudCheckpoint = null;
     leaderboardSeason = nextSeason;
     if (adapter?.createInitialCollection) localSeed = adapter.createInitialCollection();
     adapter?.onSeasonChange?.({ currentSeason, previousSeason: previous, seasons });
@@ -104,6 +106,8 @@
     checkingService = (async () => {
       try {
         const health = await api("/api/health");
+        incrementalSync = health.saveSync === 1;
+        if (!incrementalSync) cloudCheckpoint = null;
         applySeasonMeta(health);
         updateAdminEntry(health.adminEntry || "");
         if (health.serviceEnabled === false) { pauseService(); return; }
@@ -163,21 +167,84 @@
     if (!dirty) firstDirtyAt = Date.now();
     dirty = true; sequence++; persistMeta(); status(conflict ? "存档存在冲突，等待选择" : "等待同步"); schedule();
   }
+  function snapshotSlots(collection) {
+    return new Map(Object.entries(collection?.slots || {}).map(([id, slot]) => {
+      const { records = [], inventory = [], ...state } = slot.state;
+      return [id, {
+        shape: JSON.stringify({ ...slot, state }),
+        records: Array.isArray(records) ? records.map(item => JSON.stringify(item)) : null,
+        inventory: Array.isArray(inventory) ? inventory.map(item => JSON.stringify(item)) : null
+      }];
+    }));
+  }
+  function listChanges(items, next, previous, prepend) {
+    const offset = prepend && previous.length ? Math.max(0, next.indexOf(previous[0])) : 0;
+    const edits = [];
+    for (let i = 0; i < next.length; i++) {
+      if (i < offset || i - offset >= previous.length || next[i] !== previous[i - offset]) edits.push([i, items[i]]);
+    }
+    return {
+      changed: edits.length > 0 || offset > 0 || next.length !== previous.length,
+      value: edits.length >= next.length ? items : { length: next.length, offset, edits }
+    };
+  }
+  function changedSlots(collection, snapshot) {
+    const entries = [];
+    for (const [id, slot] of Object.entries(collection.slots)) {
+      const next = snapshot.get(id), previous = cloudCheckpoint?.get(id);
+      if (!previous?.records || !previous.inventory || !next.records || !next.inventory) {
+        entries.push([id, slot]);
+        continue;
+      }
+      const records = listChanges(slot.state.records || [], next.records, previous.records, true);
+      const inventory = listChanges(slot.state.inventory || [], next.inventory, previous.inventory, false);
+      if (next.shape !== previous.shape || records.changed || inventory.changed) {
+        entries.push([id, { ...slot, state: { ...slot.state, records: records.value, inventory: inventory.value } }]);
+      }
+    }
+    return Object.fromEntries(entries);
+  }
   async function flush() {
     clearTimeout(timer);
     if (servicePaused || pending || !ready || !dirty || !username || conflict) return pending;
-    const token = generation, savedSequence = sequence, collection = adapter.getCollection(), profile = adapter.getProfile();
+    const token = generation, savedSequence = sequence, collection = adapter.getCollection();
     status("同步中");
     pending = (async () => {
       try {
         const headers = { "X-Silver-Box-Compact": "1" };
-        const payload = await api("/api/saves", { method: "PUT", headers, body: JSON.stringify({ collection, expectedRevision: revision, season: currentSeason }) });
-        if (token !== generation) return;
+        const context = { expectedRevision: revision, season: currentSeason };
+        let payload, snapshot, legacyProfile;
+        if (incrementalSync) {
+          snapshot = snapshotSlots(collection);
+          try {
+            payload = await api("/api/saves/sync", { method: "POST", body: JSON.stringify({
+              ...context, activeId: collection.activeId, slotIds: [...snapshot.keys()],
+              changes: changedSlots(collection, snapshot), score: adapter.getProfile(false, collection)
+            }) });
+          } catch (error) {
+            if (error.status !== 404 || token !== generation) throw error;
+            incrementalSync = false;
+            cloudCheckpoint = null;
+          }
+        }
+        if (!payload) {
+          legacyProfile = adapter.getProfile(true, collection);
+          payload = await api("/api/saves", { method: "PUT", headers, body: JSON.stringify({ ...context, collection }) });
+        }
+        if (token !== generation || context.season !== currentSeason) return;
+        if (snapshot) {
+          const aligned = [...snapshot].every(([id, slot]) => (
+            payload.counts?.[id]?.[0] === slot.records?.length && payload.counts?.[id]?.[1] === slot.inventory?.length
+          ));
+          cloudCheckpoint = incrementalSync && aligned ? snapshot : null;
+        }
         revision = payload.revision; dirty = sequence !== savedSequence; retryDelay = 3000; firstDirtyAt = Date.now(); persistMeta();
         status(dirty ? "等待同步" : "已保存到云端");
-        await api("/api/leaderboard", { method: "POST", headers, body: JSON.stringify({ ...profile, season: currentSeason }) }).catch((error) => {
-          if (error.status === 401 || error.status === 403) { ready = false; status("会话失效，请重新登录", true); }
-        });
+        if (legacyProfile) {
+          await api("/api/leaderboard", { method: "POST", headers, body: JSON.stringify({ ...legacyProfile, season: context.season }) }).catch((error) => {
+            if (error.status === 401 || error.status === 403) { ready = false; status("会话失效，请重新登录", true); }
+          });
+        }
       } catch (error) {
         if (token !== generation) return;
         if (error.code === "SERVICE_DISABLED") status("");
@@ -201,6 +268,7 @@
     if (guestSession && !username) localSeed = adapter.getScopedCollection() || adapter.getCollection();
     guestSession = false;
     const token = ++generation;
+    cloudCheckpoint = null;
     clearTimeout(timer); username = name; ready = false; conflict = false; $("cloudConflict").hidden = true; accountButton();
     storage.set("wt-last-account", username);
     const cached = adapter.getScopedCollection();
@@ -211,6 +279,7 @@
     try {
       const payload = await api("/api/saves");
       if (token !== generation) return;
+      if (incrementalSync && payload.collection) cloudCheckpoint = snapshotSlots(payload.collection);
       if (dirty) {
         ready = true;
         if (payload.revision !== revision) showConflict(); else { firstDirtyAt = Date.now(); schedule(); }
@@ -276,6 +345,7 @@
       const payload = await api("/api/saves");
       if (token !== generation) return;
       backup(adapter.getCollection(), "conflict"); revision = payload.revision;
+      cloudCheckpoint = incrementalSync && payload.collection ? snapshotSlots(payload.collection) : null;
       if (!useLocal && payload.collection) adapter.setCollection(payload.collection);
       dirty = useLocal || !payload.collection; conflict = false; ready = true; $("cloudConflict").hidden = true; persistMeta();
       if (dirty) { sequence++; await flush(); } else status("已载入云端存档");
@@ -357,6 +427,7 @@
     window.addEventListener("online", () => { if (mode === "online") { if (servicePaused) { checkService(); return; } retryDelay = 3000; if (ready) flush(); else initializeSession(); } });
     try {
       const health = await api("/api/health");
+      incrementalSync = health.saveSync === 1;
       applySeasonMeta(health);
       updateAdminEntry(health.adminEntry || "");
       mode = health.localOnly ? "local" : "online";

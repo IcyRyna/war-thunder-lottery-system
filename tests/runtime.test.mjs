@@ -22,7 +22,12 @@ async function fixture(t, localOnly = false) {
   const dir = await mkdtemp(path.join(tmpdir(), "silver-box-test-"));
   const app = await createApplication({ root, sharedDataDir: dir, localOnly, trustedProxies: [], adminPasswordSalt: salt.toString("base64url"), adminPasswordHash: scryptSync(password, salt, 32).toString("base64url") });
   app.server.listen(0, "127.0.0.1"); await once(app.server, "listening");
-  t.after(async () => { app.server.closeAllConnections(); await new Promise(resolve => app.server.close(resolve)); await rm(dir, { recursive: true, force: true }); });
+  t.after(async () => {
+    await app.stores.seasons?.whenIdle();
+    app.server.closeAllConnections();
+    await new Promise(resolve => app.server.close(resolve));
+    await rm(dir, { recursive: true, force: true });
+  });
   const url = `http://127.0.0.1:${app.server.address().port}`;
   const request = async (route, body, headers = {}, method = body === undefined ? "GET" : "POST") => {
     const response = await fetch(url + route, { method, headers: { "Content-Type": "application/json", ...headers }, ...(body === undefined ? {} : { body: typeof body === "string" ? body : JSON.stringify(body) }) });
@@ -430,6 +435,60 @@ test("管理员开启 S2 并封存 S1：排行榜与玩家库存只读隔离、�
   }
   assert.ok(settled);
   assert.equal(settled.rolloverJob?.status, "completed");
+});
+
+test("封存等已接受的写入，读取继续可用，线程失败后恢复写入", { timeout: 10_000 }, async t => {
+  const f = await fixture(t);
+  const registered = await f.request("/api/account/register", { username: "封存用户", password });
+  const player = { Cookie: registered.response.headers.get("set-cookie").split(";")[0] };
+  const login = await f.request("/api/admin/login", { password });
+  const admin = { "X-Admin-Token": login.data.token };
+  const data = { collection: collection(), expectedRevision: 0, season: 1 };
+  data.collection.slots["save-1"].state.totalOpened = 6;
+  const entered = Promise.withResolvers(), resume = Promise.withResolvers();
+  const accounts = f.stores.accounts;
+  const saveCollection = accounts.saveCollection.bind(accounts);
+  accounts.saveCollection = async (...args) => {
+    entered.resolve();
+    await resume.promise;
+    return saveCollection(...args);
+  };
+  const saving = f.request("/api/saves", data, player, "PUT");
+  try {
+    await entered.promise;
+    const options = { expectedSeason: 1, confirmCode: "S2", async: true };
+    const accepted = await f.request("/api/admin/seasons/rollover", options, admin);
+    assert.equal(accepted.response.status, 202);
+    assert.equal((await f.request("/api/health")).data.currentSeason, 1);
+    assert.equal((await f.request("/api/leaderboard")).response.status, 200);
+    assert.equal((await f.request("/api/admin/seasons", undefined, admin)).data.rolloverJob.status, "running");
+    assert.equal((await f.request("/api/admin/seasons/rollover", options, admin)).response.status, 409);
+    const blocked = await f.request("/api/saves", data, player, "PUT");
+    assert.equal(blocked.response.status, 503);
+    assert.equal(blocked.data.code, "ROLLOVER_IN_PROGRESS");
+    assert.equal(blocked.response.headers.get("retry-after"), "3");
+  } finally {
+    resume.resolve();
+  }
+  assert.equal((await saving).response.status, 200);
+  await f.stores.seasons.whenIdle();
+  const archived = await f.request("/api/warehouse/archive?season=1", undefined, player);
+  assert.equal(archived.data.summary.opened, 6);
+  assert.equal((await f.request("/api/health")).data.currentSeason, 2);
+
+  accounts.database.exec(`
+    CREATE TRIGGER reject_archive BEFORE INSERT ON season_archives
+    BEGIN SELECT RAISE(ABORT, 'fixture archive failure'); END;
+  `);
+  const second = await f.request("/api/admin/seasons/rollover", { expectedSeason: 2, confirmCode: "S3", async: true }, admin);
+  assert.equal(second.response.status, 202);
+  await f.stores.seasons.whenIdle();
+  const overview = (await f.request("/api/admin/seasons", undefined, admin)).data;
+  assert.equal(overview.currentSeason, 2);
+  assert.equal(overview.rolloverJob.status, "failed");
+  assert.match(overview.rolloverJob.error, /fixture archive failure/);
+  const saves = (await f.request("/api/saves", undefined, player)).data;
+  assert.equal((await f.request("/api/saves", { ...data, season: 2, expectedRevision: saves.revision }, player, "PUT")).response.status, 200);
 });
 
 test("管理后台入口仅对管理员可见，普通玩家与首页源码完全不可见", async t => {

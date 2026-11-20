@@ -63,16 +63,24 @@ export async function createApplication(overrides = {}) {
       const status = Number.isInteger(error.statusCode) ? error.statusCode : 500;
       if (!res.headersSent) json(res, status, { error: status === 500 ? "服务暂时不可用，请稍后重试" : error.message, code: error.code || (status === 401 ? "AUTH_REQUIRED" : status === 400 ? "INVALID_BODY" : "REQUEST_FAILED") }, error.retryAfter ? { "Retry-After": String(error.retryAfter) } : {});
       else res.destroy();
-      if (status >= 500 && error.code !== "SERVICE_DISABLED") console.error(`[server] ${error.message}`);
+      if (status >= 500 && !["SERVICE_DISABLED", "ROLLOVER_IN_PROGRESS"].includes(error.code)) console.error(`[server] ${error.message}`);
     }
   });
   server.requestTimeout = 120000; server.headersTimeout = 10000;
-  server.on("close", () => accounts?.close());
+  server.on("close", () => {
+    const pending = seasons?.whenIdle();
+    if (pending) void pending.then(() => accounts.close());
+    else accounts?.close();
+  });
   return { server, config, stores };
 }
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-  const { server, config } = await createApplication({ root });
+  const { server, config, stores } = await createApplication({ root });
   server.listen(config.port, config.host, () => console.log(`silver-box ${config.releaseId} listening on http://${config.host}:${config.port} (${config.localOnly ? "local" : "online"})`));
-  for (const signal of ["SIGTERM", "SIGINT"]) process.once(signal, () => { server.close(() => process.exit(0)); server.closeIdleConnections(); setTimeout(() => process.exit(1), 5000).unref(); });
+  for (const signal of ["SIGTERM", "SIGINT"]) process.once(signal, () => {
+    server.close(async () => { await stores.seasons?.whenIdle(); process.exit(0); });
+    server.closeIdleConnections();
+    setTimeout(() => process.exit(1), 5000).unref();
+  });
 }

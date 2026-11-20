@@ -3,6 +3,11 @@ import { HttpError, RateLimiter, adminSessionCookie, adminSessionToken, clientIp
 export function createApiHandler(config, stores) {
   const { accounts, presence, leaderboard, announcements, ipGeo, service, seasons } = stores;
   const playerRoutes = new Set(["GET /api/presence", "POST /api/presence", "GET /api/announcement", "GET /api/seasons", "GET /api/warehouse/archive", "POST /api/account/register", "POST /api/account/login", "GET /api/account/session", "GET /api/saves", "PUT /api/saves", "POST /api/saves/sync", "GET /api/leaderboard", "POST /api/leaderboard"]);
+  const databaseWrites = new Set([
+    "POST /api/account/register", "POST /api/account/login", "POST /api/account/logout",
+    "PUT /api/saves", "POST /api/saves/sync", "POST /api/leaderboard",
+    "POST /api/admin/login", "POST /api/admin/logout", "POST /api/admin/users/ban"
+  ]);
   const limiter = new RateLimiter();
   const startedAt = Date.now();
   let activeWrites = 0;
@@ -24,10 +29,6 @@ export function createApiHandler(config, stores) {
   const write = async (operation) => {
     if (activeWrites >= config.profileWriteQueueLimit) throw new HttpError(503, "同步繁忙，请稍后重试", "WRITE_CAPACITY");
     activeWrites++; try { return await operation(); } finally { activeWrites--; }
-  };
-  const assertWritable = (season) => {
-    if (seasons.isRollingOver()) throw new HttpError(503, "正在进行赛季封存切换，请稍候刷新重试", "ROLLOVER_IN_PROGRESS");
-    seasons.assertWritableSeason(season);
   };
   async function dispatch(req, res, url) {
     const route = `${req.method} ${url.pathname}`;
@@ -85,7 +86,6 @@ export function createApiHandler(config, stores) {
       }
       case "PUT /api/saves": {
         const account = await authenticate(req); limited(req, "saves", 24, 60000, account.key); return write(async () => {
-          if (seasons.isRollingOver()) throw new HttpError(503, "正在进行赛季封存切换，请稍候刷新重试", "ROLLOVER_IN_PROGRESS");
           const payload = await read(req);
           seasons.assertWritableSeason(payload.season);
           const saved = await accounts.saveCollection(account, payload.collection, clientIp(req, config), payload.expectedRevision);
@@ -97,7 +97,7 @@ export function createApiHandler(config, stores) {
         limited(req, "saves", 24, 60000, account.key);
         return write(async () => {
           const payload = await read(req);
-          const beforeWrite = () => assertWritable(payload.season);
+          const beforeWrite = () => seasons.assertWritableSeason(payload.season);
           let score;
           try {
             limited(req, "leaderboard", 18, 60000, account.key);
@@ -119,7 +119,7 @@ export function createApiHandler(config, stores) {
       case "GET /api/leaderboard": return json(res, 200, seasons.leaderboardFor(url.searchParams.get("season")));
       case "POST /api/leaderboard": {
         const account = await authenticate(req); limited(req, "leaderboard", 18, 60000, account.key); const payload = await read(req);
-        assertWritable(payload.season);
+        seasons.assertWritableSeason(payload.season);
         const next = leaderboard.validate({ ...payload, username: account.username });
         return write(async () => {
           await accounts.updateProfile(account, { ...next, inventory: payload.profile?.inventory || [] }, clientIp(req, config));
@@ -199,6 +199,12 @@ export function createApiHandler(config, stores) {
       default: throw new HttpError(404, "接口不存在", "NOT_FOUND");
     }
   }
-  return (req, res, url) => !config.localOnly && playerRoutes.has(`${req.method} ${url.pathname}`)
-    ? service.runPlayer(() => dispatch(req, res, url)) : dispatch(req, res, url);
+  return (req, res, url) => {
+    if (config.localOnly) return dispatch(req, res, url);
+    const route = `${req.method} ${url.pathname}`;
+    const operation = databaseWrites.has(route)
+      ? () => seasons.runWrite(() => dispatch(req, res, url))
+      : () => dispatch(req, res, url);
+    return playerRoutes.has(route) ? service.runPlayer(operation) : operation();
+  };
 }

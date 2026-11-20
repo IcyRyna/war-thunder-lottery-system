@@ -1,11 +1,11 @@
+import { Worker } from "node:worker_threads";
 import { HttpError } from "./http.mjs";
 import {
   jsonText,
   parseJson,
   runTransaction,
   safeProfile,
-  safeStoredReward,
-  withoutKeys
+  safeStoredReward
 } from "./account-store.mjs";
 
 const SEASON_STATE_KEY = "season_state_v1";
@@ -29,13 +29,14 @@ function higherRarity(a, b) {
 function mergeArchivedItem(stacks, rawItem) {
   const safe = safeStoredReward(rawItem);
   if (!safe) return;
-  const identity = jsonText(withoutKeys(safe, ["quantity", "time"]));
+  const { quantity, time, ...fields } = safe;
+  const identity = jsonText(fields);
   const previous = stacks.get(identity);
   if (previous) {
-    previous.quantity = Math.min(1_000_000, previous.quantity + safe.quantity);
-    previous.time = Math.max(Number(previous.time) || 0, Number(safe.time) || 0);
+    previous.quantity = Math.min(1_000_000, previous.quantity + quantity);
+    previous.time = Math.max(previous.time, time);
   } else {
-    stacks.set(identity, { ...safe });
+    stacks.set(identity, safe);
   }
 }
 
@@ -100,6 +101,16 @@ export function aggregateAccountSeason(profileJson, extraJson) {
   };
 }
 
+function readSeasonState(database) {
+  const row = database.prepare("SELECT value FROM account_meta WHERE key = ?").get(SEASON_STATE_KEY);
+  if (!row?.value) return defaultSeasonState();
+  const parsed = parseJson(row.value, null);
+  if (!parsed || !Number.isSafeInteger(parsed.currentSeason) || !Array.isArray(parsed.seasons) || !parsed.seasons.length) {
+    return defaultSeasonState();
+  }
+  return parsed;
+}
+
 export class SeasonService {
   constructor(accounts, leaderboard) {
     this.accounts = accounts;
@@ -107,24 +118,18 @@ export class SeasonService {
     this.database = accounts.database;
     this.cachedState = null;
     this.rolloverJob = null;
+    this.rolloverPending = null;
+    this.rolloverRankings = null;
+    this.activeWrites = 0;
+    this.writesDrained = null;
   }
 
   isRollingOver() {
-    return this.rolloverJob?.status === "running";
-  }
-
-  readFromDb() {
-    const row = this.database.prepare("SELECT value FROM account_meta WHERE key = ?").get(SEASON_STATE_KEY);
-    if (!row?.value) return defaultSeasonState();
-    const parsed = parseJson(row.value, null);
-    if (!parsed || !Number.isSafeInteger(parsed.currentSeason) || !Array.isArray(parsed.seasons) || !parsed.seasons.length) {
-      return defaultSeasonState();
-    }
-    return parsed;
+    return this.rolloverJob?.status === "running" || this.rolloverPending !== null;
   }
 
   state() {
-    if (!this.cachedState) this.cachedState = this.readFromDb();
+    if (!this.cachedState) this.cachedState = readSeasonState(this.database);
     return structuredClone(this.cachedState);
   }
 
@@ -150,7 +155,7 @@ export class SeasonService {
     }
     if (targetSeason === currentState.currentSeason && seasonMeta.status === "active") {
       return {
-        ...this.leaderboard.rankings(now),
+        ...(this.rolloverRankings ?? this.leaderboard.rankings(now)),
         season: targetSeason,
         status: "active",
         readonly: false,
@@ -274,148 +279,205 @@ export class SeasonService {
     });
   }
 
-  startRollover({ expectedSeason, confirmCode } = {}) {
-    if (this.rolloverJob?.status === "running") {
+  async runWrite(operation) {
+    if (this.isRollingOver()) {
+      const error = new HttpError(503, "正在进行赛季封存切换，请稍候刷新重试", "ROLLOVER_IN_PROGRESS");
+      error.retryAfter = 3;
+      throw error;
+    }
+    this.activeWrites++;
+    try {
+      return await operation();
+    } finally {
+      if (--this.activeWrites === 0) this.writesDrained?.();
+    }
+  }
+
+  whenIdle() {
+    return this.rolloverPending?.catch(() => {});
+  }
+
+  startRollover(options) {
+    const { job } = this.launchRollover(options, Date.now());
+    return { accepted: true, ...job };
+  }
+
+  async rollover(options, now = Date.now()) {
+    return this.launchRollover(options, now).completion;
+  }
+
+  launchRollover({ expectedSeason, confirmCode } = {}, now) {
+    if (this.isRollingOver()) {
       throw new HttpError(409, "赛季封存切换正在进行中，请等待完成", "ROLLOVER_IN_PROGRESS");
     }
-    const preState = this.state();
-    if (!Number.isSafeInteger(expectedSeason) || expectedSeason !== preState.currentSeason) {
+    const { currentSeason } = this.state();
+    if (!Number.isSafeInteger(expectedSeason) || expectedSeason !== currentSeason) {
       throw new HttpError(409, "当前赛季状态已变化，请刷新后再操作", "SEASON_CONFLICT");
     }
-    const nextSeason = preState.currentSeason + 1;
-    const expectedConfirm = `S${nextSeason}`;
+    const targetSeason = currentSeason + 1;
+    const expectedConfirm = `S${targetSeason}`;
     if (String(confirmCode ?? "").trim().toUpperCase() !== expectedConfirm) {
       throw new HttpError(400, `请输入 ${expectedConfirm} 以确认封存当前赛季并开启新赛季`, "INVALID_CONFIRMATION");
     }
     const job = {
-      status: "running",
-      fromSeason: preState.currentSeason,
-      targetSeason: nextSeason,
-      startedAt: new Date().toISOString()
+      status: "running", fromSeason: currentSeason, targetSeason,
+      startedAt: new Date(now).toISOString()
     };
     this.rolloverJob = job;
-    setImmediate(async () => {
+    const completion = this.runRollover({ expectedSeason, expectedConfirm, now }, (result) => {
+      this.rolloverJob = {
+        ...job, status: "completed", completedAt: new Date().toISOString(),
+        sealedAccounts: result.sealedAccounts, sealedLeaderboardPlayers: result.sealedLeaderboardPlayers, sealedAt: result.sealedAt
+      };
+    }).catch((error) => {
+      this.rolloverJob = { ...job, status: "failed", error: error?.message || "赛季切换失败" };
+      throw error;
+    }).finally(() => {
+      this.rolloverPending = null;
+    });
+    completion.catch(() => {}); // The asynchronous HTTP entry point returns before the worker settles.
+    this.rolloverPending = completion;
+    return { job, completion };
+  }
+
+  async runRollover(options, publish) {
+    if (this.activeWrites) {
+      await new Promise((resolve) => { this.writesDrained = resolve; });
+      this.writesDrained = null;
+    }
+    this.rolloverRankings = this.leaderboard.rankings(options.now);
+    let snapshotOpen = false;
+    const releaseSnapshot = () => {
+      if (!snapshotOpen) return;
+      this.database.exec("ROLLBACK");
+      snapshotOpen = false;
+      this.cachedState = null;
+      this.leaderboard.resetCache();
+    };
+    try {
+      this.database.exec("BEGIN");
+      snapshotOpen = true;
+      readSeasonState(this.database); // Establish the WAL read snapshot before starting the writer.
+      return await archiveInWorker({ ...options, file: this.accounts.databaseFile }, (result) => {
+        releaseSnapshot();
+        this.cachedState = { currentSeason: result.currentSeason, seasons: result.seasons };
+        this.rolloverRankings = { players: 0, shipped: [], rate: [], updatedAt: result.sealedAt };
+        publish(result);
+      });
+    } finally {
+      releaseSnapshot();
+      this.rolloverRankings = null;
+    }
+  }
+}
+
+function archiveInWorker(data, publish) {
+  return new Promise((resolve, reject) => {
+    const worker = new Worker(new URL("./season-rollover-worker.mjs", import.meta.url), { workerData: data });
+    let result, failure;
+    worker.once("message", (message) => {
+      if (message.error) {
+        failure = Object.assign(new Error(message.error.message), message.error);
+        return;
+      }
       try {
-        const result = await this.rollover({ expectedSeason, confirmCode });
-        this.rolloverJob = {
-          status: "completed",
-          fromSeason: preState.currentSeason,
-          targetSeason: result.currentSeason,
-          startedAt: job.startedAt,
-          completedAt: new Date().toISOString(),
-          sealedAccounts: result.sealedAccounts,
-          sealedLeaderboardPlayers: result.sealedLeaderboardPlayers,
-          sealedAt: result.sealedAt
-        };
+        publish(message.result);
+        result = message.result;
       } catch (error) {
-        this.rolloverJob = {
-          status: "failed",
-          fromSeason: preState.currentSeason,
-          targetSeason: nextSeason,
-          startedAt: job.startedAt,
-          completedAt: new Date().toISOString(),
-          error: error?.message || "赛季切换失败"
-        };
+        failure = error;
+      } finally {
+        worker.postMessage("checkpoint");
       }
     });
-    return { accepted: true, ...structuredClone(job) };
-  }
-
-  async rollover({ expectedSeason, confirmCode } = {}, now = Date.now()) {
-    const preState = this.state();
-    if (!Number.isSafeInteger(expectedSeason) || expectedSeason !== preState.currentSeason) {
-      throw new HttpError(409, "当前赛季状态已变化，请刷新后再操作", "SEASON_CONFLICT");
-    }
-    const nextSeason = preState.currentSeason + 1;
-    const expectedConfirm = `S${nextSeason}`;
-    if (String(confirmCode ?? "").trim().toUpperCase() !== expectedConfirm) {
-      throw new HttpError(400, `请输入 ${expectedConfirm} 以确认封存当前赛季并开启新赛季`, "INVALID_CONFIRMATION");
-    }
-
-    return this.accounts.exclusively(async () => {
-      return runTransaction(this.database, () => {
-        const liveState = this.readFromDb();
-        if (liveState.currentSeason !== expectedSeason) {
-          throw new HttpError(409, "当前赛季已完成切换，请刷新页面", "SEASON_CONFLICT");
-        }
-        const fromSeason = liveState.currentSeason;
-        const leaderboardSnapshot = this.leaderboard.rankings(now);
-        const allLeaderboardEntries = this.leaderboard.snapshotEntries();
-
-        this.database.prepare(`
-          INSERT INTO archived_leaderboards (season, players, shipped_json, rate_json, all_entries_json, sealed_at)
-          VALUES (?, ?, ?, ?, ?, ?)
-        `).run(
-          fromSeason,
-          leaderboardSnapshot.players,
-          jsonText(leaderboardSnapshot.shipped, []),
-          jsonText(leaderboardSnapshot.rate, []),
-          jsonText(allLeaderboardEntries, []),
-          now
-        );
-        this.database.exec("DELETE FROM leaderboard;");
-        this.leaderboard.resetCache();
-
-        const insertArchive = this.database.prepare(`
-          INSERT OR IGNORE INTO season_archives (
-            season, account_key, opened, spent, epic, best_rarity, slot_count, balance_total, inventory_json, sealed_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        `);
-        const updateAccount = this.database.prepare(`
-          UPDATE accounts SET profile_json = ?, extra_json = ?, updated_at = ? WHERE key = ?
-        `);
-        const emptyProfileJson = jsonText(safeProfile());
-
-        let sealedAccounts = 0;
-        for (const row of this.database.prepare("SELECT key, profile_json, extra_json FROM accounts").iterate()) {
-          const extra = parseJson(row.extra_json, {});
-          const aggregated = aggregateAccountSeason(row.profile_json, extra);
-          insertArchive.run(
-            fromSeason,
-            row.key,
-            aggregated.opened,
-            aggregated.spent,
-            aggregated.epic,
-            aggregated.bestRarity,
-            aggregated.slotCount,
-            aggregated.balanceTotal,
-            jsonText(aggregated.inventory, []),
-            now
-          );
-          delete extra.saveCollection;
-          delete extra.saveIndex;
-          delete extra.saveFormat;
-          extra.saveRevision = Math.max((Number(extra.saveRevision) || 0) + 1, 1);
-          extra.saveSeason = nextSeason;
-          updateAccount.run(emptyProfileJson, jsonText(extra, {}), now, row.key);
-          sealedAccounts++;
-        }
-
-        const nextSeasons = liveState.seasons.map((entry) => (
-          entry.id === fromSeason
-            ? { ...entry, status: "sealed", sealedAt: now }
-            : entry
-        ));
-        nextSeasons.push({
-          id: nextSeason,
-          code: expectedConfirm,
-          name: `${expectedConfirm} 赛季`,
-          status: "active",
-          startedAt: now,
-          sealedAt: null
-        });
-        const nextState = { currentSeason: nextSeason, seasons: nextSeasons };
-        this.database.prepare("INSERT OR REPLACE INTO account_meta (key, value) VALUES (?, ?)")
-          .run(SEASON_STATE_KEY, jsonText(nextState));
-        this.cachedState = nextState;
-
-        return {
-          ...structuredClone(nextState),
-          sealedAccounts,
-          sealedLeaderboardPlayers: leaderboardSnapshot.players,
-          sealedAt: new Date(now).toISOString()
-        };
-      });
+    worker.once("error", (error) => { failure = error; });
+    worker.once("exit", (code) => {
+      if (result) resolve(result);
+      else reject(failure ?? new Error(`赛季封存线程未返回结果，退出码 ${code}`));
     });
-  }
+  });
+}
+
+export function archiveSeason(database, leaderboard, { expectedSeason, expectedConfirm, now }) {
+  const nextSeason = expectedSeason + 1;
+  return runTransaction(database, () => {
+    const liveState = readSeasonState(database);
+    if (liveState.currentSeason !== expectedSeason) {
+      throw new HttpError(409, "当前赛季已完成切换，请刷新页面", "SEASON_CONFLICT");
+    }
+    const fromSeason = liveState.currentSeason;
+    const leaderboardSnapshot = leaderboard.rankings(now);
+    const allLeaderboardEntries = leaderboard.snapshotEntries();
+
+    database.prepare(`
+      INSERT INTO archived_leaderboards (season, players, shipped_json, rate_json, all_entries_json, sealed_at)
+      VALUES (?, ?, ?, ?, ?, ?)
+    `).run(
+      fromSeason,
+      leaderboardSnapshot.players,
+      jsonText(leaderboardSnapshot.shipped, []),
+      jsonText(leaderboardSnapshot.rate, []),
+      jsonText(allLeaderboardEntries, []),
+      now
+    );
+    database.exec("DELETE FROM leaderboard;");
+
+    const insertArchive = database.prepare(`
+      INSERT OR IGNORE INTO season_archives (
+        season, account_key, opened, spent, epic, best_rarity, slot_count, balance_total, inventory_json, sealed_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    const updateAccount = database.prepare(`
+      UPDATE accounts SET profile_json = ?, extra_json = ?, updated_at = ? WHERE key = ?
+    `);
+    const emptyProfileJson = jsonText(safeProfile());
+
+    let sealedAccounts = 0;
+    for (const row of database.prepare("SELECT key, profile_json, extra_json FROM accounts").iterate()) {
+      const extra = parseJson(row.extra_json, {});
+      const aggregated = aggregateAccountSeason(row.profile_json, extra);
+      insertArchive.run(
+        fromSeason,
+        row.key,
+        aggregated.opened,
+        aggregated.spent,
+        aggregated.epic,
+        aggregated.bestRarity,
+        aggregated.slotCount,
+        aggregated.balanceTotal,
+        jsonText(aggregated.inventory, []),
+        now
+      );
+      delete extra.saveCollection;
+      delete extra.saveIndex;
+      delete extra.saveFormat;
+      extra.saveRevision = Math.max((Number(extra.saveRevision) || 0) + 1, 1);
+      extra.saveSeason = nextSeason;
+      updateAccount.run(emptyProfileJson, jsonText(extra, {}), now, row.key);
+      sealedAccounts++;
+    }
+
+    const nextSeasons = liveState.seasons.map((entry) => (
+      entry.id === fromSeason
+        ? { ...entry, status: "sealed", sealedAt: now }
+        : entry
+    ));
+    nextSeasons.push({
+      id: nextSeason,
+      code: expectedConfirm,
+      name: `${expectedConfirm} 赛季`,
+      status: "active",
+      startedAt: now,
+      sealedAt: null
+    });
+    const nextState = { currentSeason: nextSeason, seasons: nextSeasons };
+    database.prepare("INSERT OR REPLACE INTO account_meta (key, value) VALUES (?, ?)")
+      .run(SEASON_STATE_KEY, jsonText(nextState));
+
+    return {
+      ...nextState,
+      sealedAccounts,
+      sealedLeaderboardPlayers: leaderboardSnapshot.players,
+      sealedAt: new Date(now).toISOString()
+    };
+  });
 }

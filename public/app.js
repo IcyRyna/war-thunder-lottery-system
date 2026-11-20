@@ -214,17 +214,6 @@ const RP_BOOSTER_RATES = Object.freeze([20, 30, 50]);
 const SL_BOOSTER_RATES = Object.freeze([20, 30, 50]);
 const RP_BOOSTER_VARIANT_WEIGHTS = Object.freeze({ 20: 891, 30: 461, 50: 271 });
 const SL_BOOSTER_VARIANT_WEIGHTS = Object.freeze({ 20: 400, 30: 183, 50: 102 });
-// Bump this whenever the rasterized official booster composites are rebuilt.
-// The query is part of the URL so an old immutable browser cache cannot keep
-// showing a pre-correction icon after a release.
-const BOOSTER_ART_VERSION = "20260827-1";
-
-function boosterArtPath(type, percent) {
-  const normalizedType = type === "sl" ? "sl" : "rp";
-  const normalizedPercent = Math.max(0, Math.floor(Number(percent) || 0));
-  return `boosters/${normalizedType}-${normalizedPercent}.png?v=${BOOSTER_ART_VERSION}`;
-}
-
 // Names and artwork are taken from the current game localization and UI assets.
 const ORDER_VARIANTS = Object.freeze([
   { id: "order-score", name: "作战指令 “拒绝平庸”", orderIcon: "official-orders/items_orders_score.png", detail: "5 分钟内取得尽可能高的分数；标准战斗 10,000 银狮，历史战斗 15,000 银狮。" },
@@ -1095,22 +1084,6 @@ function archivedRewardArtMarkup(item, extraClass = "") {
   return `<span class="missing-reward-art ${extraClass}" role="img" aria-label="${escapeHtml(`${label}（官方图片待补）`)}"><i data-icon="image-off"></i><small>官方图片待补</small></span>`;
 }
 
-window.WTRewardImageError = (image) => {
-  if (!image?.parentNode) return;
-  if (image.dataset.rewardOriginal) {
-    const original = image.dataset.rewardOriginal;
-    delete image.dataset.rewardOriginal;
-    image.src = original;
-    return;
-  }
-  const fallback = document.createRange().createContextualFragment(archivedRewardArtMarkup({
-    name: image.alt || "奖励",
-    rewardType: image.dataset.rewardType || "other"
-  }, image.dataset.rewardImageClass || ""));
-  image.replaceWith(fallback);
-  refreshIcons();
-};
-
 const DELIVERY_LABELS = Object.freeze({
   coupon: "兑换券",
   direct: "直接入库",
@@ -1869,7 +1842,12 @@ function scrollActiveBoxIntoView() {
 
 function renderBoxTabs() {
   const prevScrollTop = el.tabs.scrollTop;
-  el.tabs.innerHTML = BOXES.map((box) => `<button class="box-tab${box.id === state.selectedBox ? " active" : ""}" aria-pressed="${box.id === state.selectedBox}" type="button" data-box="${box.id}" data-search="${escapeHtml((box.name + " " + box.english).toLowerCase())}"><img data-box-primary="${escapeHtml("assets/" + (window.rewardThumbnail({image:box.icon}) || box.icon))}" data-box-fallback="${escapeHtml(boxFallbackUrl(box))}" alt=""><span><strong>${box.name}</strong></span></button>`).join("");
+  el.tabs.innerHTML = BOXES.map((box) => {
+    const thumbnail = window.rewardThumbnail({ image: box.icon });
+    const original = boxIconUrl(box) || rewardAssetUrl(box.icon);
+    const primary = thumbnail ? `assets/${thumbnail}` : original;
+    return `<button class="box-tab${box.id === state.selectedBox ? " active" : ""}" aria-pressed="${box.id === state.selectedBox}" type="button" data-box="${box.id}" data-search="${escapeHtml((box.name + " " + box.english).toLowerCase())}"><img data-box-primary="${escapeHtml(primary)}" data-box-fallback="${escapeHtml(thumbnail ? original : "")}" alt=""><span><strong>${box.name}</strong></span></button>`;
+  }).join("");
   const search = $("#boxSearch").value.trim().toLowerCase();
   el.tabs.querySelectorAll("[data-box]").forEach(button => { button.hidden = !button.dataset.search.includes(search); });
   for (const image of el.tabs.querySelectorAll("img[data-box-primary]")) {
@@ -2029,16 +2007,17 @@ function compactInventory(records) {
 }
 
 function recordStackKey(record) {
-  if (record.stackKey) return record.stackKey;
+  const category = record.category || "item";
+  const hasDelivery = category === "vehicle" || category === "collectible";
+  if (!hasDelivery && record.stackKey) return record.stackKey;
   const name = storedRewardIdentityName(String(record.name || "").replace(/\s*[×x]\s*\d+\s*$/i, "").trim());
   if (record.image === "backups.png" || name.includes("万能备份") || name.includes("通用备用载具")) return "universal-backup";
-  const category = record.category || "item";
   const rewardType = record.rewardType || (category === "vehicle" ? "vehicle" : "");
   const identity = `${category}:${rewardType}:${name}`;
-  if (["vehicle", "collectible"].includes(category)) {
-    return `${identity}:delivery-${storedDeliveryOutcome(record) || "unknown"}`;
-  }
-  return identity;
+  if (!hasDelivery) return identity;
+  const deliveryIdentity = `${identity}:delivery-${storedDeliveryOutcome(record) || "unknown"}`;
+  const artwork = window.REWARD_CATALOG?.variantArtworkKey(name, rewardType, record.boxId);
+  return artwork ? `${deliveryIdentity}:art-${artwork}` : record.stackKey || deliveryIdentity;
 }
 
 function warehouseDeliveryMarkup(record) {
@@ -2315,10 +2294,14 @@ function warehouseItemMarkup(record) {
   const boosterSubtag = record.boosterType
     ? `<span class="warehouse-subtag is-${record.boosterType === "sl" ? "sl" : "rp"}">${record.boosterType === "sl" ? "银狮增益" : "研发增益"}</span>`
     : "";
-  const meta = delivery || boosterSubtag;
+  const sourceBox = record.boxId && window.REWARD_CATALOG?.variantArtworkKey(record.name, record.rewardType, record.boxId)
+    ? BOXES.find((box) => box.id === record.boxId)?.name : "";
+  const sourceTag = sourceBox ? `<span class="warehouse-subtag">${escapeHtml(sourceBox)}</span>` : "";
+  const meta = (delivery || boosterSubtag) + sourceTag;
   const label = deliveryLabel(record);
   const displayName = record.displayName || warehouseDisplayName(record);
-  const title = label ? `${displayName}（${label}）` : displayName;
+  const rewardTitle = label ? `${displayName}（${label}）` : displayName;
+  const title = sourceBox ? `${rewardTitle} · ${sourceBox}` : rewardTitle;
   return `<article class="warehouse-item rarity-${record.rarity} ${rewardToneClass(record)}" title="${escapeHtml(title)}">
     <span class="warehouse-count">${nf.format(record.count)}</span>
     <div class="warehouse-image">${itemVisualMarkup(record)}</div>

@@ -72,7 +72,6 @@
 .loot-preview-item { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; padding: 8px 0; min-width: 0; background: transparent; border: 0; animation: reveal .16s ease-out both; }
 .loot-preview-item > img, .loot-preview-item .reward-layered-icon { width: 80px; height: 80px; max-width: 100%; object-fit: contain; flex: none; }
 .stage.opening .crate-image { opacity: .45; transform: translateY(-8px); }
-.reward-layered-icon { display: block; position: relative; width: 100%; height: 100%; } .reward-layered-icon img { position: absolute; object-fit: contain; } .layer-base { inset: 0; width: 100%; height: 100%; } .layer-order-mark { width: 68%; height: 68%; left: 16%; top: 16%; } .layer-wager-mark { width: 58%; height: 58%; top: 8%; left: 21%; } .layer-wager-lion { width: 38%; height: 38%; bottom: 4%; left: 31%; } .wager-count { position: absolute; right: 0; bottom: 0; font-size: 1rem; }
 .loot-preview.single .loot-preview-item { grid-column: 1 / -1; max-width: 240px; width: 100%; justify-self: center; }
 .model-facts { display: grid; grid-template-columns: repeat(auto-fit,minmax(180px,1fr)); gap: 16px; margin: 20px 0; } .model-facts > span { display: grid; gap: 6px; } .model-facts b { font-size: 1rem; color: var(--muted); } .model-facts small { color: var(--text); line-height: 1.8; }
 .leaderboard-list li > span { display: grid; gap: 4px; flex: 1; } .leaderboard-list li > b { font-size: 1rem; color: var(--muted); } .leaderboard-list li > em { font-size: 20px; font-style: normal; }

@@ -296,6 +296,13 @@
       : `${entry.assetPath}?v=display-media-20260815`;
   }
 
+  function variantArtworkKey(name, kind, boxId) {
+    const itemKind = normalizedKind(kind);
+    const id = rewardId(itemKind, canonicalRewardName(name, itemKind));
+    const entry = window.VERIFIED_REWARD_MEDIA?.entries?.[id];
+    return entry?.boxAssets ? displayEntry(name, itemKind, boxId)?.assetPath || "" : "";
+  }
+
   function canPresentReward(name, kind) {
     const itemKind = normalizedKind(kind);
     if (!String(name ?? "").normalize("NFKC").trim() || !SUPPORTED_KINDS.has(itemKind)) return false;
@@ -307,6 +314,7 @@
     collectibleImage,
     displayEntry,
     displayImage,
+    variantArtworkKey,
     hasDedicatedImage,
     isVerifiedReward,
     hasVerifiedAsset,

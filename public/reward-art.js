@@ -1,4 +1,7 @@
 "use strict";
+// The query prevents stale cached booster composites after a rebuild.
+const BOOSTER_ART_VERSION = "20260827-1";
+
 // Old saves keep their canonical item IDs and paths. Only the presentation URL changes.
 window.rewardThumbnail = function rewardThumbnail(item) {
   const base = String(item.image || "").replace(/^assets\//, "").split("?")[0];
@@ -11,9 +14,84 @@ window.rewardThumbnail = function rewardThumbnail(item) {
     key = "backups.png";
   }
   const table = window.REWARD_THUMBNAILS;
-  return typeof key === "string" && Object.hasOwn(table, key) ? "thumbnails/" + table[key] : "";
+  return typeof key === "string" && table && Object.hasOwn(table, key) ? "thumbnails/" + table[key] : "";
 };
 
+function rewardAssetUrl(path, allowInline = false) {
+  const source = String(path ?? "").replace(/^assets\//, "");
+  if (allowInline && /^data:image\//i.test(source)) return source;
+  return /^(?!\/)(?!.*(?:^|\/)\.\.(?:\/|$))[a-zA-Z0-9_./-]+(?:\?v=[a-zA-Z0-9_-]{1,128})?$/.test(source)
+    ? `assets/${source}` : "";
+}
+
+function boosterArtPath(type, percent) {
+  const normalizedType = type === "sl" ? "sl" : "rp";
+  const normalizedPercent = Math.max(0, Math.floor(Number(percent) || 0));
+  return `boosters/${normalizedType}-${normalizedPercent}.png?v=${BOOSTER_ART_VERSION}`;
+}
+
+function layeredRewardMarkup(item, label, extraClass, mode) {
+  const order = rewardAssetUrl(item.orderIcon);
+  const wager = rewardAssetUrl(item.wagerIcon);
+  if (!order && !wager) return "";
+  const layer = (className, src) => `<img class="${className}" loading="lazy" decoding="async" src="${escapeHtml(src)}" alt="" onerror="window.WTRewardImageError(this)">`;
+  const count = Number(item.wagerCount);
+  const countMarkup = Number.isFinite(count) && count > 1 ? `<b class="wager-count">${Math.floor(count)}</b>` : "";
+  const layers = order
+    ? layer("layer-base", "assets/official-orders/items_orders_bg.png") + layer("layer-order-mark", order)
+    : layer("layer-base", "assets/official-wagers/wager_background.png") +
+      layer("layer-wager-lion", "assets/official-wagers/item_type_warpoints.svg") + layer("layer-wager-mark", wager) + countMarkup;
+  return `<span class="reward-layered-icon ${order ? "order-art" : "wager-art"} ${escapeHtml(extraClass)}" role="img" aria-label="${escapeHtml(label)}" data-reward-mode="${mode}" data-reward-image-class="${escapeHtml(extraClass)}">${layers}</span>`;
+}
+
+function missingRewardMarkup(item, extraClass, mode) {
+  return mode === "admin" ? '<span class="admin-inventory-fallback">暂无图片</span>' : archivedRewardArtMarkup(item, extraClass);
+}
+
+function rewardAssetMarkup(item, extraClass = "", mode = "player") {
+  const label = item.displayName || item.name || "奖励";
+  const thumb = rewardAssetUrl(window.rewardThumbnail(item));
+  const layers = layeredRewardMarkup(item, label, extraClass, mode);
+  const booster = item.boosterType && Number.isFinite(Number(item.boosterPercent));
+  let originalPath = item.stackKey === "universal-backup" ? "backups.png" : item.image;
+  if (booster) originalPath = boosterArtPath(item.boosterType, item.boosterPercent);
+  else if (originalPath === "wagers.png" || originalPath === "order-crossed.png") originalPath += "?v=20260811-0051";
+  if (thumb && mode === "player" && ["collectible", "vehicle"].includes(item.category)) {
+    originalPath = window.REWARD_CATALOG?.displayImage(item.name, rewardArtKind(item), item.boxId);
+  }
+  const original = rewardAssetUrl(originalPath, mode === "player");
+  if (!thumb && layers) return layers;
+  if (!thumb && !original) return missingRewardMarkup(item, extraClass, mode);
+  const fit = thumb || booster || item.fit === "contain" ? "contain" : "cover";
+  const className = `${thumb ? "reward-thumbnail " : ""}${fit} ${extraClass}`;
+  const fallback = thumb && original && !layers ? ` data-reward-original="${escapeHtml(original)}"` : "";
+  const template = thumb && layers ? `<template data-reward-original-template>${layers}</template>` : "";
+  return `<img class="${escapeHtml(className)}" loading="lazy" decoding="async" src="${escapeHtml(thumb || original)}" alt="${escapeHtml(label)}" data-reward-type="${escapeHtml(item.rewardType || "other")}" data-reward-mode="${mode}" data-reward-image-class="${escapeHtml(extraClass)}"${fallback} onerror="window.WTRewardImageError(this)">${template}`;
+}
+
+window.WTRewardImageError = (image) => {
+  if (!image?.isConnected) return;
+  const template = image.nextElementSibling;
+  if (template?.matches("template[data-reward-original-template]")) {
+    image.replaceWith(template.content.cloneNode(true));
+    template.remove();
+    return;
+  }
+  const original = image.dataset.rewardOriginal;
+  if (original) {
+    delete image.dataset.rewardOriginal;
+    image.src = original;
+    return;
+  }
+  const target = image.closest(".reward-layered-icon") || image;
+  const mode = target.dataset.rewardMode;
+  const fallback = document.createRange().createContextualFragment(missingRewardMarkup({
+    name: target.getAttribute("aria-label") || image.alt,
+    rewardType: image.dataset.rewardType
+  }, target.dataset.rewardImageClass || "", mode));
+  target.replaceWith(fallback);
+  window.LotteryIcons?.refresh();
+};
 
 function resolvedPoolReward(box, picked, selected) {
   const name = typeof selected === "string" ? selected : selected?.name;
@@ -36,26 +114,6 @@ function resolvedPoolReward(box, picked, selected) {
 }
 
 function itemVisualMarkup(item, extraClass = "") {
-  const thumbnail = window.rewardThumbnail(item);
-  if (thumbnail && !item.poolSummary) {
-    const original = item.image && ["collectible", "vehicle"].includes(item.category)
-      ? window.REWARD_CATALOG.displayImage(item.name, rewardArtKind(item), item.boxId) : "";
-    const fallback = original ? ` data-reward-original="assets/${escapeHtml(original)}"` : "";
-    return `<img class="reward-thumbnail contain ${escapeHtml(extraClass)}" loading="lazy" decoding="async" src="assets/${thumbnail}" alt="${escapeHtml(item.displayName || item.name || "")}" data-reward-type="${escapeHtml(rewardArtKind(item))}"${fallback} onerror="window.WTRewardImageError(this)">`;
-  }
-  if (item.orderIcon) {
-    return `<span class="reward-layered-icon order-art ${extraClass}" role="img" aria-label="${escapeHtml(item.name || "作战指令")}"><img class="layer-base" loading="lazy" decoding="async" src="assets/official-orders/items_orders_bg.png" alt=""><img class="layer-order-mark" loading="lazy" decoding="async" src="assets/${escapeHtml(item.orderIcon)}" alt=""></span>`;
-  }
-  if (item.wagerIcon) {
-    const count = Number.isFinite(Number(item.wagerCount)) && Number(item.wagerCount) > 1 ? `<b class="wager-count">${Math.floor(Number(item.wagerCount))}</b>` : "";
-    return `<span class="reward-layered-icon wager-art ${extraClass}" role="img" aria-label="${escapeHtml(item.name || "任务合同")}"><img class="layer-base" loading="lazy" decoding="async" src="assets/official-wagers/wager_background.png" alt=""><img class="layer-wager-lion" loading="lazy" decoding="async" src="assets/official-wagers/item_type_warpoints.svg" alt=""><img class="layer-wager-mark" loading="lazy" decoding="async" src="assets/${escapeHtml(item.wagerIcon)}" alt="">${count}</span>`;
-  }
-  if (item.boosterType && Number.isFinite(Number(item.boosterPercent))) {
-    const type = item.boosterType === "sl" ? "sl" : "rp";
-    const percent = Math.max(0, Math.floor(Number(item.boosterPercent)));
-    const raster = boosterArtPath(type, percent);
-    return `<img loading="lazy" decoding="async" class="contain booster-card-raster ${extraClass}" src="assets/${raster}" alt="${escapeHtml(item.name || `${percent}% Booster`)}" data-reward-type="consumable" data-reward-image-class="${escapeHtml(extraClass)}" onerror="window.WTRewardImageError(this)">`;
-  }
   if (item.poolSummary) {
     const label = POOL_LABELS[item.poolKey] || "官方奖池";
     const box = item.box || BOXES.find((entry) => entry.id === item.boxId);
@@ -70,13 +128,7 @@ function itemVisualMarkup(item, extraClass = "") {
     }
     return `<span class="reward-pool-art ${extraClass}" role="img" aria-label="${escapeHtml(label)}"><i data-icon="layers-3"></i><small>${escapeHtml(label)}</small></span>`;
   }
-  const resolvedImage = item.image || "";
-  const image = resolvedImage === "wagers.png" || resolvedImage === "order-crossed.png"
-    ? `${resolvedImage}?v=20260811-0051`
-    : resolvedImage;
-  if (!resolvedImage) return archivedRewardArtMarkup(item, extraClass);
-  const src = String(image).startsWith("data:") ? image : `assets/${image}`;
-  return `<img loading="lazy" decoding="async" class="${item.fit || "cover"} ${extraClass}" src="${src}" alt="${escapeHtml(item.name || "")}" data-reward-type="${escapeHtml(rewardArtKind(item))}" data-reward-image-class="${escapeHtml(extraClass)}" onerror="window.WTRewardImageError(this)">`;
+  return rewardAssetMarkup(item, extraClass);
 }
 
 function stageCaption(reward) {

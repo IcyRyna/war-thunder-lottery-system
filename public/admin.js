@@ -212,13 +212,10 @@ function openInventory(payload) {
  $('#inventoryModalMeta').textContent = `${nf.format(items.length)} 种物品 · 开启 ${nf.format(user.profile?.opened || 0)} 次` + (isSealed ? ' · 已封存不可修改' : '');
  renderInventorySeasonTabs(payload);
  $('#inventoryModalGrid').innerHTML = items.length ? items.map(item => {
-  const image = String(window.rewardThumbnail(item) || item.image || '').replace(/^assets\//, '');
-  const safe = /^(?!.*(?:^|[\\/])\.\.(?:[\\/]|$))[a-zA-Z0-9_./-]+(?:\?v=[a-zA-Z0-9_-]+)?$/.test(image);
   const delivery = ({ direct: '直接入库', coupon: '兑换券' })[item.deliveryOutcome] || '';
   const rarity = ['common', 'rare', 'epic', 'legendary'].includes(item.rarity) ? item.rarity : 'common';
-  return '<article class="admin-inventory-item rarity-' + rarity + '"><span class="admin-inventory-count">×' + nf.format(item.quantity || 1) + '</span>' + (safe ? '<img loading="lazy" decoding="async" src="assets/' + escapeHtml(image) + '" alt="' + escapeHtml(item.name) + '">' : '<span class="admin-inventory-fallback">暂无图片</span>') + '<strong>' + escapeHtml(item.name) + '</strong><small>' + escapeHtml(delivery || ({ vehicle: '载具', consumable: '消耗品', currency: '银狮', collectible: '收藏品' })[item.category] || '奖励') + '</small></article>';
+  return '<article class="admin-inventory-item rarity-' + rarity + '"><span class="admin-inventory-count">×' + nf.format(item.quantity || 1) + '</span>' + rewardAssetMarkup(item, "", "admin") + '<strong>' + escapeHtml(item.name) + '</strong><small>' + escapeHtml(delivery || ({ vehicle: '载具', consumable: '消耗品', currency: '银狮', collectible: '收藏品' })[item.category] || '奖励') + '</small></article>';
  }).join('') : `<p class="muted">${isSealed ? '该玩家在该赛季没有封存仓库记录。' : '该玩家仓库为空。'}</p>`;
- $('#inventoryModalGrid').querySelectorAll('img').forEach(image => image.addEventListener('error', () => { const text = document.createElement('span'); text.className = 'admin-inventory-fallback'; text.textContent = '暂无图片'; image.replaceWith(text); }, { once: true }));
  $('#inventoryModal').hidden = false; $('.admin-shell').inert = true; document.body.style.overflow = 'hidden'; $('#closeInventoryButton').focus();
 }
 $('#inventorySeasonTabs').addEventListener('click', async event => {

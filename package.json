@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "engines": {
-    "node": ">=22.5"
+    "node": ">=22.13"
   },
   "scripts": {
     "start": "node scripts/start-local.mjs",
@@ -12,6 +12,10 @@
     "test": "node --test",
     "version:stamp": "node scripts/stamp-version.mjs",
     "research:fetch": "node scripts/research/fetch-subs.mjs",
-    "research:scan": "node scripts/research/scan-subs.mjs"
+    "research:scan": "node scripts/research/scan-subs.mjs",
+    "start:online": "node server/server.mjs",
+    "migrate": "node server/migrate.mjs",
+    "release:pack": "node scripts/pack-release.mjs",
+    "admin:credentials": "node scripts/admin-credentials.mjs"
   }
 }

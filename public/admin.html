@@ -1,54 +1,14 @@
 <!doctype html>
-<html lang="zh-CN">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="robots" content="noindex, nofollow">
-  <title>银狮补给站 · 管理后台</title>
-  <link rel="stylesheet" href="admin.css?v=6fbc360631fa664a">
-</head>
-<body>
-  <main class="admin-shell">
-    <header class="admin-header">
-      <div><span>银狮补给站</span><h1>管理后台</h1></div>
-      <a href="/">返回抽奖站</a>
-    </header>
-    <section class="login-panel" id="loginPanel">
-      <h2>管理员验证</h2>
-      <label for="adminPassword">管理员密码</label>
-      <input id="adminPassword" type="password" autocomplete="current-password" maxlength="128">
-      <button id="adminLoginButton" type="button">进入后台</button>
-      <p id="adminError" role="alert"></p>
-    </section>
-    <section class="users-panel" id="usersPanel" hidden>
-      <section class="announcement-editor" aria-labelledby="announcementTitle">
-        <div><span>站内广播</span><h2 id="announcementTitle">悬浮公告</h2><p>发布后会在抽奖页面右上角显示，玩家可自行关闭本次公告。</p></div>
-        <label>标题<input id="announcementTitleInput" maxlength="80" placeholder="例如：维护通知"></label>
-        <label class="announcement-message">内容<textarea id="announcementMessageInput" maxlength="500" rows="3" placeholder="输入面向玩家的公告内容"></textarea></label>
-        <label class="announcement-publish"><input id="announcementPublished" type="checkbox">立即显示</label>
-        <button id="saveAnnouncementButton" type="button">发布公告</button>
-      </section>
-<div class="users-toolbar">
-        <div><h2>玩家账号</h2><p id="userSummary">正在加载</p></div>
-        <div class="users-actions">
-<button id="refreshUsersButton" type="button">刷新</button>
-        </div>
-      </div>
-      <div class="table-scroll">
-        <table>
-          <thead><tr><th>用户名</th><th>IP</th><th>抽数</th><th>投入银狮</th><th>史诗+</th><th>出货率</th><th>状态</th><th>仓库</th><th>操作</th></tr></thead>
-          <tbody id="usersBody"></tbody>
-        </table>
-      </div>
-    </section>
-  </main>
-  <div class="admin-modal" id="inventoryModal" hidden>
-    <div class="admin-modal-backdrop" data-close-inventory></div>
-    <section class="inventory-modal-panel" role="dialog" aria-modal="true" aria-labelledby="inventoryModalTitle">
-      <header><div><span>玩家仓库</span><h2 id="inventoryModalTitle">仓库</h2><p id="inventoryModalMeta"></p></div><button id="closeInventoryButton" class="close-modal-button" type="button" aria-label="关闭">×</button></header>
-      <div class="admin-inventory-grid" id="inventoryModalGrid"></div>
-    </section>
-  </div>
-  <script src="admin.js?v=646b5c6923134d7b"></script>
-</body>
-</html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex, nofollow"><meta name="theme-color" content="#F6F3EE"><title>银狮补给站 · 管理后台</title><link rel="icon" href="assets/war-thunder-logo.svg" type="image/svg+xml"><link rel="preload" href="assets/fonts/noto-sans-sc-ui.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="theme.css?v=20261120-1"><link rel="stylesheet" href="admin.css?v=20261120-1"></head>
+<body><a class="skip-link" href="#adminContent">跳到主要内容</a><main class="admin-shell" id="adminContent" tabindex="-1">
+<header class="admin-header"><div><span>银狮补给站</span><h1>管理后台</h1></div><div class="header-actions"><a href="/">返回抽奖站</a><button id="adminLogoutButton" type="button" hidden>退出后台</button></div></header>
+<p id="adminError" class="admin-message" role="status"></p>
+<section class="login-panel" id="loginPanel"><h2>管理员登录</h2><p>控制玩家服务，管理账号与站内公告。</p><form id="adminLoginForm"><label for="adminPassword">管理员密码</label><input id="adminPassword" name="password" type="password" autocomplete="current-password" minlength="8" maxlength="128" required><button id="adminLoginButton" class="primary-button" type="submit">进入后台</button></form></section>
+<section id="usersPanel" hidden><nav class="admin-navigation" aria-label="后台功能"><button type="button" data-admin-view="service" class="active">服务开关</button><button type="button" data-admin-view="players">玩家管理</button><button type="button" data-admin-view="announcements">公告管理</button><button type="button" data-admin-view="seasons">赛季管理</button></nav>
+<section class="admin-card service-card" id="serviceView"><div class="service-heading"><div><h2>玩家服务</h2><p>按需开启，关闭时减少玩家请求带来的服务器占用。</p></div><span id="serviceStateBadge" class="service-badge" role="status">正在读取</span></div><form id="serviceForm"><label class="service-switch" for="serviceEnabledInput"><input id="serviceEnabledInput" type="checkbox" role="switch" disabled aria-describedby="serviceDescription"><span class="switch-track" aria-hidden="true"></span><span><strong>启用玩家服务</strong><small id="serviceDraftStatus">正在读取当前状态</small></span></label><p id="serviceDescription">关闭后，访客看到服务关闭提示页，玩家登录、云同步、排行榜和在线人数暂停。已开始的同步完成后再确认关闭。</p><div class="service-facts"><p><strong>随时恢复</strong><span>管理后台保持可用，重新开启后玩家可继续访问。</span></p><p><strong>保留进度</strong><span>账号、云存档和公告内容保留，开关状态在重启后保持。</span></p></div><div class="service-actions"><button id="saveServiceButton" class="primary-button" type="submit" disabled>保存服务状态</button><button id="refreshServiceButton" type="button"><i data-icon="rotate-ccw"></i>刷新状态</button></div><p id="serviceUpdatedAt" class="service-updated"></p><p id="serviceFeedback" class="service-feedback" role="status"></p></form></section>
+<section class="admin-card" id="playersView" hidden><div class="users-toolbar"><div><h2>玩家账号</h2><p id="userSummary">正在加载</p></div><button id="prevUsers" type="button" disabled>上一页</button><button id="nextUsers" type="button" disabled>下一页</button><button id="refreshUsersButton" type="button"><i data-icon="rotate-ccw"></i>刷新</button></div><div class="user-filters"><input id="userSearch" type="search" placeholder="搜索用户名" aria-label="搜索用户名"><select id="userStatusFilter" aria-label="筛选账号状态"><option value="all">全部状态</option><option value="active">正常</option><option value="banned">已封禁</option></select></div>
+<div class="table-scroll"><table><thead><tr><th>用户名</th><th>最近 IP</th><th>抽数</th><th>投入银狮</th><th>史诗+</th><th>出货率</th><th>状态</th><th>仓库</th><th>操作</th></tr></thead><tbody id="usersBody"></tbody></table></div></section>
+<section class="admin-card" id="announcementsView" hidden><div class="announcement-layout"><form id="announcementForm"><h2>站内公告</h2><p class="muted">保存后按发布状态显示，玩家可以关闭本次公告。</p><label for="announcementTitleInput">标题</label><input id="announcementTitleInput" maxlength="80" placeholder="维护通知"><label for="announcementMessageInput">内容</label><textarea id="announcementMessageInput" maxlength="500" rows="6" placeholder="输入面向玩家的公告内容"></textarea><label class="announcement-publish"><input id="announcementPublished" type="checkbox">发布到抽奖页面</label><button id="saveAnnouncementButton" class="primary-button" type="submit">保存公告</button></form><aside class="announcement-preview"><span>公告预览</span><div><strong id="previewTitle">公告标题</strong><p id="previewMessage">公告内容会显示在这里。</p><small id="previewState">未发布</small></div></aside></div></section>
+<section class="admin-card service-card" id="seasonsView" hidden><div class="service-heading"><div><h2>赛季管理</h2><p>封存历史赛季排行榜与玩家仓库（只读不可篡改），并开启全新赛季。</p></div><span id="seasonStateBadge" class="service-badge is-enabled" role="status">正在读取</span></div><div class="service-facts season-stats-grid" id="seasonStatsGrid"><p><strong>当前赛季</strong><span id="seasonCurrentText">-</span></p><p><strong>注册账号</strong><span id="seasonAccountsText">-</span></p><p><strong>当前榜人数</strong><span id="seasonLeaderboardText">-</span></p><p><strong>封存记录</strong><span id="seasonHistoryText">-</span></p></div><form class="season-rollover-form" id="seasonRolloverForm"><div class="season-warning"><strong>开启新赛季前请确认</strong><p id="seasonRolloverNotice">点击开启新赛季后，当前赛季排行榜和所有玩家的仓库数据将永久封存为只读快照（仅可查看、禁止修改），所有账号与游客的当前进度均以全新初始状态进入下一赛季。</p></div><label for="seasonConfirmInput" id="seasonConfirmLabel">请输入 S2 确认开启</label><input id="seasonConfirmInput" type="text" maxlength="16" autocomplete="off" placeholder="S2"><div class="service-actions"><button id="seasonRolloverButton" class="danger-button" type="submit" disabled>开启 S2 并封存 S1</button><button id="refreshSeasonButton" type="button"><i data-icon="rotate-ccw"></i>刷新赛季状态</button></div><p id="seasonFeedback" class="service-feedback" role="status"></p></form></section></section>
+</main><div class="admin-modal" id="inventoryModal" role="dialog" aria-modal="true" aria-labelledby="inventoryModalTitle" hidden><div class="admin-modal-backdrop" data-close-inventory></div><section class="inventory-modal-panel"><header><div><h2 id="inventoryModalTitle">玩家仓库</h2><p id="inventoryModalMeta"></p><div class="admin-inventory-seasons" id="inventorySeasonTabs" hidden></div></div><button id="closeInventoryButton" class="icon-button" type="button" aria-label="关闭"><i data-icon="x"></i></button></header><div class="admin-inventory-grid" id="inventoryModalGrid"></div></section></div>
+<script src="reward-thumbnails.js?v=20261120-1" defer></script><script src="reward-art.js?v=20261120-1" defer></script><script src="icons.js?v=20261120-1" defer></script><script src="admin.js?v=20261120-1" defer></script></body></html>

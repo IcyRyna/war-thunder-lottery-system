@@ -28,13 +28,18 @@ export function loadConfig(overrides = {}) {
     publicDir: path.resolve(overrides.publicDir ?? process.env.PUBLIC_DIR ?? defaultPublicDir),
     sharedDataDir: path.resolve(overrides.sharedDataDir ?? process.env.SHARED_DATA_DIR ?? path.join(root, "shared", "data")),
     localOnly: overrides.localOnly ?? boolean("LOCAL_ONLY", false),
+    production: overrides.production ?? process.env.NODE_ENV === "production",
     host: overrides.host ?? process.env.HOST ?? "127.0.0.1",
     port: overrides.port ?? integer("PORT", 3001, 1, 65535),
-    releaseId: overrides.releaseId ?? process.env.RELEASE_ID ?? fileReleaseId,
+    releaseId: overrides.releaseId ?? (fileReleaseId !== "development" ? fileReleaseId : process.env.RELEASE_ID ?? fileReleaseId),
     onlineTtlMs: integer("ONLINE_TTL_SECONDS", 45, 15, 600) * 1000,
     bodyLimitBytes: integer("BODY_LIMIT_BYTES", 1_048_576, 1024, 10_485_760),
     profileWriteQueueLimit: integer("PROFILE_WRITE_QUEUE_LIMIT", 6, 1, 100),
-    adminPasswordSalt: process.env.ADMIN_PASSWORD_SALT ?? "",
-    adminPasswordHash: process.env.ADMIN_PASSWORD_HASH ?? ""
+    trustedProxies: overrides.trustedProxies ?? String(process.env.TRUSTED_PROXIES ?? "").split(",").map((value) => value.trim()).filter(Boolean),
+    adminPasswordSalt: overrides.adminPasswordSalt ?? process.env.ADMIN_PASSWORD_SALT ?? "",
+    adminPasswordHash: overrides.adminPasswordHash ?? process.env.ADMIN_PASSWORD_HASH ?? "",
+    adminUsernames: (overrides.adminUsernames ?? String(process.env.ADMIN_USERNAMES ?? "admin").split(","))
+      .map((value) => String(value || "").normalize("NFKC").toLowerCase().replace(/\s+/g, " ").trim())
+      .filter(Boolean)
   };
 }

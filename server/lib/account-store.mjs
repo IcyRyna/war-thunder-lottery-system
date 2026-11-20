@@ -1,4 +1,4 @@
-import { randomBytes, scrypt as scryptCallback, timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes, scrypt as scryptCallback, timingSafeEqual } from "node:crypto";
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -15,6 +15,7 @@ const MAX_SAVE_RECORDS = 100;
 const MAX_SAVE_INVENTORY = 5_000;
 const MAX_SAVE_COLLECTION_BYTES = 900_000;
 const MAX_MONEY_VALUE = 999_999_999_999;
+export const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const RARITY_VALUES = new Set(["common", "rare", "epic", "legendary"]);
 const CATEGORY_VALUES = new Set(["currency", "consumable", "vehicle", "collectible", "other"]);
 
@@ -25,8 +26,8 @@ function passwordValue(value) {
   return password;
 }
 async function passwordHash(password, salt) { return Buffer.from(await scrypt(password, salt, 32)); }
-function tokenDigest(token) { return Buffer.from(token, "utf8").toString("base64url"); }
-function safeProfile(profile) {
+function tokenDigest(token) { return createHash("sha256").update(token).digest("hex"); }
+export function safeProfile(profile) {
   const stats = profile?.stats ?? profile ?? {};
   const inventory = Array.isArray(profile?.inventory) ? profile.inventory.slice(0, 200) : [];
   return {
@@ -36,6 +37,8 @@ function safeProfile(profile) {
     inventory: inventory.map((item) => ({
       name: String(item?.name ?? "").slice(0, 160), category: String(item?.category ?? "other").slice(0, 32),
       rarity: String(item?.rarity ?? "common").slice(0, 32), image: String(item?.image ?? "").slice(0, 500), rewardType: String(item?.rewardType ?? "").slice(0, 32),
+      delivery: ["direct", "mixed", "coupon"].includes(item?.delivery) ? item.delivery : null,
+      deliveryOutcome: ["direct", "coupon"].includes(item?.deliveryOutcome) ? item.deliveryOutcome : null,
       quantity: Math.max(1, Math.min(1_000_000, Math.floor(Number(item?.quantity) || 1)))
     })).filter((item) => item.name)
   };
@@ -56,7 +59,7 @@ function safeAssetPath(value, maxLength = 500) {
   return /^(?!.*(?:^|[\\/])\.\.(?:[\\/]|$))(?![a-z][a-z\d+.-]*:)[a-zA-Z0-9_./-]+(?:\?v=[a-zA-Z0-9_-]{1,128})?$/.test(pathValue) ? pathValue : "";
 }
 
-function safeStoredReward(value) {
+export function safeStoredReward(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const name = saveText(value.name, 160);
   if (!name) return null;
@@ -83,6 +86,7 @@ function safeStoredReward(value) {
     detail: saveText(value.detail, 1_000) || null,
     rewardType: saveText(value.rewardType, 32) || null,
     delivery: saveText(value.delivery, 32) || null,
+    deliveryOutcome: ["direct", "coupon"].includes(value.deliveryOutcome) ? value.deliveryOutcome : null,
     quantity: saveInteger(value.quantity, 1, 1, 1_000_000),
     time: saveInteger(value.time, 0, 0, Number.MAX_SAFE_INTEGER)
   };
@@ -90,11 +94,17 @@ function safeStoredReward(value) {
 
 function safeSaveState(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  for (const key of ["balance", "totalOpened", "totalSpent", "epicOrBetter"]) {
+    if (value[key] !== undefined && (!Number.isSafeInteger(value[key]) || value[key] < 0)) return null;
+  }
+  if (Number(value.balance) > MAX_MONEY_VALUE || Number(value.totalSpent) > MAX_MONEY_VALUE) return null;
+  if (value.records !== undefined && !Array.isArray(value.records)) return null;
+  if (value.inventory !== undefined && !Array.isArray(value.inventory)) return null;
   if (Array.isArray(value.records) && value.records.length > MAX_SAVE_RECORDS) return null;
   if (Array.isArray(value.inventory) && value.inventory.length > MAX_SAVE_INVENTORY) return null;
   const records = Array.isArray(value.records) ? value.records.map(safeStoredReward).filter(Boolean) : [];
   const inventory = Array.isArray(value.inventory) ? value.inventory.map(safeStoredReward).filter(Boolean) : [];
-  return {
+  const savedState = {
     balance: saveInteger(value.balance, 10_000_000, 0, MAX_MONEY_VALUE),
     totalOpened: saveInteger(value.totalOpened, 0, 0, Number.MAX_SAFE_INTEGER),
     totalSpent: saveInteger(value.totalSpent, 0, 0, MAX_MONEY_VALUE),
@@ -105,9 +115,14 @@ function safeSaveState(value) {
     records,
     inventory
   };
+  if (Number.isSafeInteger(value.rankedOpened) && value.rankedOpened >= 0) savedState.rankedOpened = saveInteger(value.rankedOpened, 0, 0, Number.MAX_SAFE_INTEGER);
+  if (Number.isSafeInteger(value.rankedSpent) && value.rankedSpent >= 0) savedState.rankedSpent = saveInteger(value.rankedSpent, 0, 0, MAX_MONEY_VALUE);
+  if (Number.isSafeInteger(value.rankedEpic) && value.rankedEpic >= 0) savedState.rankedEpic = saveInteger(value.rankedEpic, 0, 0, Number.MAX_SAFE_INTEGER);
+  if (Number.isSafeInteger(value.customOddsOpened) && value.customOddsOpened >= 0) savedState.customOddsOpened = saveInteger(value.customOddsOpened, 0, 0, Number.MAX_SAFE_INTEGER);
+  return savedState;
 }
 
-function safeSaveCollection(value) {
+export function safeSaveCollection(value, encoded) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const slots = value.slots;
   if (!slots || typeof slots !== "object" || Array.isArray(slots)) return null;
@@ -116,7 +131,7 @@ function safeSaveCollection(value) {
   const entries = sourceEntries
     .map(([id, slot]) => {
       const slotId = saveText(id, 64);
-      if (!slotId || !slot || typeof slot !== "object" || Array.isArray(slot)) return null;
+      if (!/^[a-zA-Z0-9_-]{1,64}$/.test(slotId) || !slot || typeof slot !== "object" || Array.isArray(slot)) return null;
       const name = saveText(slot.name, 48) || slotId;
       const state = safeSaveState(slot.state);
       if (!state) return null;
@@ -128,7 +143,7 @@ function safeSaveCollection(value) {
       }];
     })
     .filter(Boolean);
-  if (!entries.length) return null;
+  if (!entries.length || entries.length !== sourceEntries.length) return null;
   const normalizedSlots = Object.fromEntries(entries);
   const requestedActiveId = String(value.activeId ?? "").trim();
   const collection = {
@@ -136,10 +151,13 @@ function safeSaveCollection(value) {
     activeId: normalizedSlots[requestedActiveId] ? requestedActiveId : entries[0][0],
     slots: normalizedSlots
   };
-  return Buffer.byteLength(JSON.stringify(collection), "utf8") <= MAX_SAVE_COLLECTION_BYTES ? collection : null;
+  const json = JSON.stringify(collection);
+  if (Buffer.byteLength(json) > MAX_SAVE_COLLECTION_BYTES) return null;
+  if (encoded) encoded.json = json;
+  return collection;
 }
 
-function jsonText(value, fallback = {}) {
+export function jsonText(value, fallback = {}) {
   try {
     return JSON.stringify(value ?? fallback);
   } catch {
@@ -147,7 +165,7 @@ function jsonText(value, fallback = {}) {
   }
 }
 
-function parseJson(value, fallback = {}) {
+export function parseJson(value, fallback = {}) {
   try {
     return JSON.parse(String(value));
   } catch {
@@ -159,7 +177,7 @@ function sqliteValue(value) {
   return typeof value === "string" || typeof value === "number" || typeof value === "bigint" ? value : null;
 }
 
-function withoutKeys(value, keys) {
+export function withoutKeys(value, keys) {
   const copy = value && typeof value === "object" && !Array.isArray(value) ? { ...value } : {};
   for (const key of keys) delete copy[key];
   return copy;
@@ -181,7 +199,7 @@ function rowToUser(row) {
   return user;
 }
 
-function runTransaction(database, operation) {
+export function runTransaction(database, operation) {
   database.exec("BEGIN IMMEDIATE");
   try {
     const result = operation();
@@ -225,6 +243,51 @@ function initializeSchema(database) {
     );
     CREATE INDEX IF NOT EXISTS admin_sessions_expires_at_idx ON admin_sessions(expires_at);
   `);
+  if (!database.prepare("PRAGMA table_info(accounts)").all().some((column) => column.name === "token_expires_at")) {
+    database.exec("ALTER TABLE accounts ADD COLUMN token_expires_at INTEGER NOT NULL DEFAULT 0");
+  }
+  database.exec(`CREATE TABLE IF NOT EXISTS player_sessions (
+    digest TEXT PRIMARY KEY, account_key TEXT NOT NULL REFERENCES accounts(key) ON DELETE CASCADE,
+    created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL
+  ); CREATE INDEX IF NOT EXISTS player_sessions_account_idx ON player_sessions(account_key);
+  CREATE INDEX IF NOT EXISTS player_sessions_expiry_idx ON player_sessions(expires_at);
+  CREATE TABLE IF NOT EXISTS archived_leaderboards (
+    season INTEGER PRIMARY KEY,
+    players INTEGER NOT NULL,
+    shipped_json TEXT NOT NULL,
+    rate_json TEXT NOT NULL,
+    all_entries_json TEXT NOT NULL DEFAULT '[]',
+    sealed_at INTEGER NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS season_archives (
+    season INTEGER NOT NULL,
+    account_key TEXT NOT NULL REFERENCES accounts(key) ON DELETE CASCADE,
+    opened INTEGER NOT NULL DEFAULT 0,
+    spent INTEGER NOT NULL DEFAULT 0,
+    epic INTEGER NOT NULL DEFAULT 0,
+    best_rarity TEXT,
+    slot_count INTEGER NOT NULL DEFAULT 0,
+    balance_total INTEGER NOT NULL DEFAULT 0,
+    inventory_json TEXT NOT NULL,
+    sealed_at INTEGER NOT NULL,
+    PRIMARY KEY (season, account_key)
+  );`);
+}
+
+function migrateSessions(database) {
+  const key = "multi-device-expiring-sessions-v3";
+  if (database.prepare("SELECT 1 FROM account_meta WHERE key = ?").get(key)) return;
+  runTransaction(database, () => {
+    database.exec("UPDATE accounts SET token_digest = '', token_expires_at = 0; DELETE FROM admin_sessions; DELETE FROM player_sessions;");
+    database.prepare("INSERT INTO account_meta (key, value) VALUES (?, ?)").run(key, new Date().toISOString());
+  });
+}
+
+function insertPlayerSession(database, key, token, now) {
+  database.prepare("DELETE FROM player_sessions WHERE expires_at <= ?").run(now);
+  database.prepare("INSERT INTO player_sessions (digest, account_key, created_at, expires_at) VALUES (?, ?, ?, ?)")
+    .run(tokenDigest(token), key, now, now + SESSION_TTL_MS);
+  database.prepare("DELETE FROM player_sessions WHERE digest IN (SELECT digest FROM player_sessions WHERE account_key = ? ORDER BY created_at DESC, rowid DESC LIMIT -1 OFFSET 10)").run(key);
 }
 
 function restrictDatabaseFiles(databaseFile) {
@@ -287,7 +350,10 @@ export class AccountStore {
     this.pending = Promise.resolve();
     this.database = new DatabaseSync(this.databaseFile);
     initializeSchema(this.database);
-    if (options.migrateLegacyJson !== false) migrateLegacyJson(this.database, this.file);
+    if (options.migrateLegacyJson !== false) {
+      migrateLegacyJson(this.database, this.file);
+      migrateSessions(this.database);
+    }
     restrictDatabaseFiles(this.databaseFile);
   }
 
@@ -312,9 +378,9 @@ export class AccountStore {
 
   async read() {
     const topLevel = parseJson(this.database.prepare("SELECT value FROM account_meta WHERE key = ?").get(LEGACY_EXTRA_KEY)?.value, {});
-    const users = {};
+    const users = Object.create(null);
     for (const row of this.database.prepare("SELECT * FROM accounts").all()) users[row.key] = rowToUser(row);
-    const sessions = {};
+    const sessions = Object.create(null);
     for (const row of this.database.prepare("SELECT * FROM admin_sessions").all()) {
       sessions[row.digest] = { ...parseJson(row.extra_json), expiresAt: row.expires_at };
     }
@@ -338,14 +404,15 @@ export class AccountStore {
     const key = userKey(username);
     if (!USERNAME_KEY.test(key)) throw Object.assign(new Error("Invalid username"), { statusCode: 400 });
     const password = passwordValue(payload?.password);
+    const salt = randomBytes(16);
+    const hash = (await passwordHash(password, salt)).toString("base64url");
     return this.exclusively(async () => {
       if (this.database.prepare("SELECT 1 FROM accounts WHERE key = ?").get(key)) throw Object.assign(new Error("Username unavailable"), { statusCode: 409 });
-      const salt = randomBytes(16);
       const token = randomBytes(32).toString("base64url");
       const user = {
         username,
         passwordSalt: salt.toString("base64url"),
-        passwordHash: (await passwordHash(password, salt)).toString("base64url"),
+        passwordHash: hash,
         tokenDigest: tokenDigest(token),
         createdAt: now,
         updatedAt: now,
@@ -353,7 +420,11 @@ export class AccountStore {
         profile: safeProfile()
       };
       try {
+        runTransaction(this.database, () => {
         insertUser(this.database, key, user, "ABORT");
+        this.database.prepare("UPDATE accounts SET token_expires_at = ? WHERE key = ?").run(now + SESSION_TTL_MS, key);
+        insertPlayerSession(this.database, key, token, now);
+        });
       } catch (error) {
         if (String(error?.message).includes("UNIQUE constraint failed")) throw Object.assign(new Error("Username unavailable"), { statusCode: 409 });
         throw error;
@@ -366,66 +437,94 @@ export class AccountStore {
     const username = sanitizeUsername(payload?.username);
     const password = passwordValue(payload?.password);
     const key = userKey(username);
-    return this.exclusively(async () => {
-      const user = this.database.prepare("SELECT * FROM accounts WHERE key = ?").get(key);
+    const user = this.database.prepare("SELECT username,password_salt,password_hash FROM accounts WHERE key = ?").get(key);
       if (!user) throw Object.assign(new Error("Invalid credentials"), { statusCode: 401 });
       const actual = await passwordHash(password, Buffer.from(user.password_salt, "base64url"));
       const expected = Buffer.from(user.password_hash, "base64url");
       if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) throw Object.assign(new Error("Invalid credentials"), { statusCode: 401 });
+    return this.exclusively(async () => {
+      const current = this.database.prepare("SELECT banned_at FROM accounts WHERE key = ?").get(key);
+      if (!current) throw Object.assign(new Error("Invalid credentials"), { statusCode: 401 });
+      if (current.banned_at) throw Object.assign(new Error("Account suspended"), { statusCode: 403 });
       const token = randomBytes(32).toString("base64url");
-      this.database.prepare("UPDATE accounts SET token_digest = ?, updated_at = ? WHERE key = ?").run(tokenDigest(token), now, key);
+      runTransaction(this.database, () => {
+      this.database.prepare("UPDATE accounts SET token_digest = ?, token_expires_at = ?, updated_at = ? WHERE key = ?").run(tokenDigest(token), now + SESSION_TTL_MS, now, key);
+      insertPlayerSession(this.database, key, token, now);
+      });
       return { username: user.username, token };
     });
   }
 
-  async authenticate(payload) {
+  async authenticate(payload, now = Date.now()) {
     const username = sanitizeUsername(payload?.username);
     const token = String(payload?.token ?? "");
     if (!token || token.length > 256) throw Object.assign(new Error("Authentication required"), { statusCode: 401 });
+    const key = userKey(username);
+    this.sessionLookup ??= this.database.prepare(`
+      SELECT a.username, a.banned_at FROM player_sessions s JOIN accounts a ON a.key=s.account_key
+      WHERE s.digest=? AND s.account_key=? AND s.expires_at>?
+    `);
+    const row = this.sessionLookup.get(tokenDigest(token), key, now);
+    if (!row) throw Object.assign(new Error("Authentication required"), { statusCode: 401 });
+    if (row.banned_at) throw Object.assign(new Error("Account suspended"), { statusCode: 403 });
+    return { username: row.username, key };
+  }
+
+  async logout(payload) {
+    if (!payload?.username || !payload?.token) return;
     return this.exclusively(async () => {
-      const key = userKey(username);
-      const user = this.database.prepare("SELECT username, token_digest, banned_at FROM accounts WHERE key = ?").get(key);
-      const expected = user?.token_digest ? Buffer.from(user.token_digest, "utf8") : Buffer.alloc(0);
-      const actual = Buffer.from(tokenDigest(token), "utf8");
-      if (!user || actual.length !== expected.length || !timingSafeEqual(actual, expected)) throw Object.assign(new Error("Authentication required"), { statusCode: 401 });
-      if (user.banned_at) throw Object.assign(new Error("Account suspended"), { statusCode: 403 });
-      return { username: user.username, key };
+      this.database.prepare("DELETE FROM player_sessions WHERE account_key = ? AND digest = ?")
+        .run(userKey(payload.username), tokenDigest(String(payload.token)));
     });
   }
 
   async updateProfile(account, profile, ip, now = Date.now()) {
     const safeIp = String(ip ?? "").slice(0, 64);
     const nextProfile = safeProfile(profile);
-    return this.exclusively(async () => {
-      const result = this.database.prepare(`
+    return this.exclusively(() => {
+      this.updateProfileStatement ??= this.database.prepare(`
         UPDATE accounts SET last_ip = ?, profile_json = ?, updated_at = ?
         WHERE key = ? AND banned_at IS NULL
-      `).run(safeIp, jsonText(nextProfile), now, account.key);
-      if (Number(result.changes) === 0) throw Object.assign(new Error("Account suspended"), { statusCode: 403 });
-      const user = this.database.prepare("SELECT username FROM accounts WHERE key = ?").get(account.key);
+        RETURNING username
+      `);
+      const user = this.updateProfileStatement.get(safeIp, jsonText(nextProfile), now, account.key);
+      if (!user) throw Object.assign(new Error("Account suspended"), { statusCode: 403 });
       return { username: user.username, ...nextProfile };
     });
   }
 
-  async saveCollection(account, collection, ip, now = Date.now()) {
-    const nextCollection = safeSaveCollection(collection);
+  async saveCollection(account, collection, ip, expectedRevision, now = Date.now()) {
+    if (expectedRevision === undefined) throw Object.assign(new Error("请刷新页面后同步存档"), { statusCode: 428, code: "SAVE_REVISION_REQUIRED" });
+    if (!Number.isSafeInteger(expectedRevision) || expectedRevision < 0) throw Object.assign(new Error("Invalid save revision"), { statusCode: 400 });
+    const encoded = {};
+    const nextCollection = safeSaveCollection(collection, encoded);
     if (!nextCollection) throw Object.assign(new Error("Invalid save collection"), { statusCode: 400 });
     const safeIp = String(ip ?? "").slice(0, 64);
-    return this.exclusively(async () => {
-      const result = this.database.prepare(`
-        UPDATE accounts SET last_ip = ?, extra_json = json_set(extra_json, '$.saveCollection', json(?)), updated_at = ?
+    return this.exclusively(() => {
+      this.saveRevisionLookup ??= this.database.prepare("SELECT json_extract(extra_json, '$.saveRevision') AS revision, banned_at FROM accounts WHERE key = ?");
+      this.saveCollectionStatement ??= this.database.prepare(`
+        UPDATE accounts SET last_ip = ?, extra_json = json_set(extra_json, '$.saveCollection', json(?), '$.saveRevision', ?), updated_at = ?
         WHERE key = ? AND banned_at IS NULL
-      `).run(safeIp, jsonText(nextCollection), now, account.key);
-      if (Number(result.changes) === 0) throw Object.assign(new Error("Account suspended"), { statusCode: 403 });
-      return nextCollection;
+      `);
+      return runTransaction(this.database, () => {
+        const row = this.saveRevisionLookup.get(account.key);
+        if (!row || row.banned_at) throw Object.assign(new Error("Account suspended"), { statusCode: 403 });
+        const revision = Number(row.revision) || 0;
+        if (revision !== expectedRevision) throw Object.assign(new Error("云端存档已经更新，请选择保留的版本"), { statusCode: 409, code: "SAVE_CONFLICT" });
+        const result = this.saveCollectionStatement.run(safeIp, encoded.json, revision + 1, now, account.key);
+        if (Number(result.changes) === 0) throw Object.assign(new Error("Account suspended"), { statusCode: 403 });
+        return { collection: nextCollection, revision: revision + 1 };
+      });
     });
   }
 
   async saveCollectionFor(account) {
     return this.exclusively(async () => {
-      const row = this.database.prepare("SELECT extra_json FROM accounts WHERE key = ?").get(account.key);
+      this.saveCollectionLookup ??= this.database.prepare("SELECT extra_json FROM accounts WHERE key = ?");
+      const row = this.saveCollectionLookup.get(account.key);
       if (!row) throw Object.assign(new Error("Authentication required"), { statusCode: 401 });
-      return safeSaveCollection(parseJson(row.extra_json, {}).saveCollection);
+      const extra = parseJson(row.extra_json, {});
+      return { collection: safeSaveCollection(extra.saveCollection), revision: Number(extra.saveRevision) || 0 };
     });
   }
 
@@ -446,6 +545,15 @@ export class AccountStore {
     });
   }
 
+  async hasAdminSession(token, now = Date.now()) {
+    if (!token || String(token).length > 256) return false;
+    const digest = tokenDigest(String(token));
+    return this.exclusively(async () => {
+      const session = this.database.prepare("SELECT expires_at FROM admin_sessions WHERE digest = ?").get(digest);
+      return Boolean(session && Number(session.expires_at) > now);
+    });
+  }
+
   async requireAdmin(token, now = Date.now()) {
     const digest = tokenDigest(String(token ?? ""));
     return this.exclusively(async () => {
@@ -455,33 +563,55 @@ export class AccountStore {
     });
   }
 
-  async adminUsers(geoStore = null) {
+  async adminLogout(token) {
     return this.exclusively(async () => {
+      this.database.prepare("DELETE FROM admin_sessions WHERE digest = ?").run(tokenDigest(String(token ?? "")));
+    });
+  }
+
+  async adminUsers(geoStore = null, page = null) {
+    const where = page ? "WHERE instr(key, ?) > 0 AND (? = 'all' OR (banned_at IS NOT NULL) = (? = 'banned'))" : "";
+    const args = page ? [userKey(page.query), page.status, page.status] : [];
+    const { rows, total } = await this.exclusively(() => {
       const rows = this.database.prepare(`
         SELECT key, username, last_ip, banned_at, created_at, updated_at,
           CAST(COALESCE(json_extract(profile_json, '$.opened'), json_extract(profile_json, '$.stats.opened'), 0) AS INTEGER) AS opened,
           CAST(COALESCE(json_extract(profile_json, '$.spent'), json_extract(profile_json, '$.stats.spent'), 0) AS INTEGER) AS spent,
           CAST(COALESCE(json_extract(profile_json, '$.epic'), json_extract(profile_json, '$.stats.epic'), 0) AS INTEGER) AS epic,
-          COALESCE(json_array_length(profile_json, '$.inventory'), 0) AS inventory_count
-        FROM accounts ORDER BY updated_at DESC
-      `).all();
-      return Promise.all(rows.map(async (row) => ({
-        key: row.key, username: row.username, lastIp: row.last_ip || "", bannedAt: row.banned_at || null,
-        ipGeo: row.last_ip && geoStore ? await geoStore.lookup(row.last_ip) : null,
-        profile: {
-          opened: Number(row.opened) || 0, spent: Number(row.spent) || 0,
-          epic: Number(row.epic) || 0, inventoryCount: Number(row.inventory_count) || 0
-        },
-        createdAt: row.created_at, updatedAt: row.updated_at
-      })));
+          COALESCE((SELECT SUM(json_array_length(value, '$.state.inventory')) FROM json_each(accounts.extra_json, '$.saveCollection.slots')), json_array_length(profile_json, '$.inventory'), 0) AS inventory_count
+        FROM accounts ${where} ORDER BY updated_at DESC, rowid DESC ${page ? "LIMIT ? OFFSET ?" : ""}
+      `).all(...args, ...(page ? [page.limit, page.offset] : []));
+      const total = page ? this.database.prepare(`SELECT count(*) AS total FROM accounts ${where}`).get(...args).total : null;
+      return { rows, total };
     });
+    const users = await Promise.all(rows.map(async (row) => ({
+      key: row.key, username: row.username, lastIp: row.last_ip || "", bannedAt: row.banned_at || null,
+      ipGeo: row.last_ip && geoStore ? await geoStore.lookup(row.last_ip) : null,
+      profile: {
+        opened: Number(row.opened) || 0, spent: Number(row.spent) || 0,
+        epic: Number(row.epic) || 0, inventoryCount: Number(row.inventory_count) || 0
+      },
+      createdAt: row.created_at, updatedAt: row.updated_at
+    })));
+    return page ? { users, total } : users;
   }
 
   async adminUserInventory(key) {
     return this.exclusively(async () => {
-      const row = this.database.prepare("SELECT key, username, profile_json FROM accounts WHERE key = ?").get(String(key ?? ""));
+      const row = this.database.prepare("SELECT key, username, profile_json, extra_json FROM accounts WHERE key = ?").get(String(key ?? ""));
       if (!row) throw Object.assign(new Error("Account not found"), { statusCode: 404 });
-      return { key: row.key, username: row.username, profile: safeProfile(parseJson(row.profile_json, safeProfile())) };
+      const collection = safeSaveCollection(parseJson(row.extra_json).saveCollection);
+      const profile = safeProfile(parseJson(row.profile_json, safeProfile()));
+      if (collection) {
+        const inventory = new Map();
+        for (const item of Object.values(collection.slots).flatMap(slot => slot.state.inventory)) {
+          const identity = jsonText(withoutKeys(item, ["quantity", "time"]));
+          const previous = inventory.get(identity);
+          inventory.set(identity, previous ? { ...previous, quantity: previous.quantity + item.quantity } : { ...item });
+        }
+        profile.inventory = [...inventory.values()];
+      }
+      return { key: row.key, username: row.username, profile };
     });
   }
 
@@ -490,6 +620,7 @@ export class AccountStore {
       const result = this.database.prepare("UPDATE accounts SET banned_at = ?, updated_at = ? WHERE key = ?")
         .run(banned ? now : null, now, key);
       if (Number(result.changes) === 0) throw Object.assign(new Error("Account not found"), { statusCode: 404 });
+      if (banned) this.database.prepare("DELETE FROM player_sessions WHERE account_key = ?").run(key);
       return { key, banned: Boolean(banned) };
     });
   }

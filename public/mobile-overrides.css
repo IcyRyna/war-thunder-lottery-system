@@ -1,23 +1,204 @@
-/* Shared local surface: the same document adapts to phones and desktops. */
-@media (max-width: 760px) {
-  .case-panel { display: none; }
-  .workspace { grid-template-columns: minmax(0, 1fr); }
-  .opening-panel,
-  .stats-panel { min-width: 0; }
+/* The box picker becomes a drawer below the JS picker breakpoint (1100px). */
+@media (min-width: 1280px) {
+  .workspace {
+    --opening-height: clamp(610px, calc(100dvh - 220px), 840px);
+    grid-template-columns: clamp(206px,14.5vw,240px) minmax(0,1fr) clamp(296px,19.5vw,336px);
+    gap: clamp(16px,1.4vw,24px);
+  }
 }
 
-/* Keep the case rail out of the mobile document and accessibility tree until
-   the menu explicitly opens it. */
-@media (max-width: 720px) {
-  body:not(.case-panel-open) .case-panel {
-    display: block !important;
-    visibility: hidden !important;
-    pointer-events: none !important;
+@media (max-width: 1279px) {
+  .workspace { --opening-height: clamp(500px,62vh,620px); grid-template-columns: 224px minmax(0,1fr); gap: 20px; }
+  .stats-panel {
+    grid-column: 1/-1; height: auto; display: grid; grid-template-columns: minmax(200px,.8fr) minmax(0,2fr);
+    align-items: start; gap: 28px; padding: 24px;
   }
+  .recent-list { overflow: visible; }
+  .stats-grid { border: 0; padding: 0; }
+  .inventory-head { margin: -8px 0 2px; }
+  .recent-rows { grid-template-columns: repeat(2,minmax(0,1fr)); column-gap: 20px; }
+  .brand-copy small { display: none; }
+}
 
-  body.case-panel-open .case-panel {
-    display: block !important;
-    visibility: visible !important;
-    pointer-events: auto !important;
+@media (max-width: 1099px) {
+  .page-shell, footer { width: calc(100% - 40px); }
+  .workspace { grid-template-columns: minmax(0,1fr); }
+  .case-panel { display: none; position: fixed; inset: 18px 18px auto auto; z-index: 45; width: min(400px,calc(100% - 36px)); height: min(720px,calc(100dvh - 36px)); max-height: none; padding: 18px; }
+  .case-panel-open .case-panel { display: flex; }
+  .case-panel-open .mobile-case-scrim { display: block; }
+  .picker-trigger, #closeCasePicker { display: inline-flex; }
+  .top-actions { gap: 6px; }
+  .balance-edit-button span { display: none; }
+  .navigation-row { gap: 8px; }
+  .view-navigation button { min-width: 74px; }
+  .related-sites { gap: 16px; }
+}
+
+@media (max-width: 760px) {
+  .view-navigation { gap: 2px; }
+  .view-navigation button { min-width: 0; padding-inline: 10px; }
+  .navigation-row { flex-wrap: wrap; }
+  .sync-bar { margin-left: auto; min-height: 24px; }
+  .stats-panel { display: block; }
+  .stats-grid { grid-template-columns: repeat(4,minmax(0,1fr)); padding-bottom: 18px; border-bottom: 1px solid var(--line); }
+  .inventory-head { margin-top: 12px; }
+  .content-view > .modal-panel { padding: 22px; }
+  .warehouse-toolbar { flex-direction: column; align-items: stretch; }
+  .warehouse-controls { margin-left: 0; width: 100%; flex-wrap: wrap; }
+  .warehouse-controls select { flex: 1 1 130px; }
+  .warehouse-controls input { flex: 1 1 180px; width: auto; }
+  .leaderboard-columns { grid-template-columns: minmax(0,1fr); padding: 14px 16px 18px; gap: 18px; }
+  .leaderboard-panel > .modal-toolbar { padding: 14px 16px 12px; }
+  .leaderboard-panel > .season-sealed-notice { margin: 10px 16px 0; }
+  .related-sites { gap: 14px; }
+  .related-site { flex-wrap: wrap; gap: 8px; }
+  .related-site-arrow { display: none; }
+}
+
+/* Each narrow-screen prize reads in order: identity, rarity, then probability. */
+@media (max-width: 700px) {
+  .odds-table, .odds-table tbody { display: block; width: 100%; min-width: 0; }
+  .odds-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .odds-table tbody tr { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: start; gap: 12px; padding: 16px 0; border-bottom: 1px solid var(--line); }
+  .odds-table td, .odds-table .odds-source-row td { display: block; min-width: 0; padding: 0; border: 0; }
+  .odds-table .prize-row { align-items: center; gap: 8px; }
+  .odds-table .prize-row > td { padding: 0; }
+  .odds-table .prize-row > td:nth-child(2) { text-align: right; }
+  .odds-table .prize-row .prize-chance { grid-column: 1; text-align: left; margin-left: 53px; }
+  .odds-table .prize-action { grid-column: 2; }
+  .odds-table tr.pool-expanded { display: block; padding: 0 0 12px; }
+  .odds-table tr.pool-expanded > td { padding: 0; }
+  .pool-expanded .probability-item-list { grid-template-columns: repeat(auto-fill,minmax(min(128px,100%),1fr)); gap: 8px; }
+  .odds-table td:nth-child(2) { padding-top: 2px; }
+  .table-reward { gap: 9px; }
+  .table-reward-art { width: 44px; height: 44px; }
+  .table-reward-copy small, .odds-source-tag { font-size: 1rem; }
+  .probability-item-list { grid-template-columns: repeat(auto-fill,minmax(min(134px,100%),1fr)); }
+  .contains-table-wrap { padding-inline: 16px; }
+  .odds-profile-strip { align-items: flex-start; flex-wrap: wrap; gap: 10px; }
+  .odds-evidence-head { flex-wrap: wrap; }
+  .odds-evidence table { display: block; overflow-x: auto; }
+  #oddsModal > .sheet-panel { padding: 18px; }
+  #oddsModal .odds-heading h2 { font-size: 26px; }
+  #oddsModal .odds-tab-list { margin: 12px 0 16px; gap: 0 10px; }
+  #oddsModal .odds-table .prize-row {
+    display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 0 8px; padding: 7px 0;
   }
+  #oddsModal .prize-row > td { padding: 0; }
+  #oddsModal .prize-row > td:first-child { grid-area: 1 / 1 / 3 / 2; }
+  #oddsModal .prize-row .prize-chance { grid-area: 1 / 2 / 3 / 3; margin: 0; align-self: center; text-align: right; }
+  #oddsModal .prize-row:has(.pool-toggle) .prize-chance { grid-row: 1; align-self: end; }
+  #oddsModal .prize-action { grid-area: 2 / 2; }
+  #oddsModal .prize-action:empty { display: none; }
+  #oddsModal .table-reward { gap: 9px; }
+  #oddsModal .pool-toggle { padding: 0; min-height: 36px; }
+  #oddsModal .pool-expanded > td { padding: 8px 0 14px; }
+}
+
+@media (max-width: 540px) {
+  #oddsModal > .sheet-panel { padding: 14px; }
+  #oddsModal .odds-context { display: grid; font-size: 1rem; }
+  #oddsModal .odds-model-label { padding: 0; border: 0; }
+  #oddsModal .odds-tab-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 8px; }
+  #oddsModal .odds-tab-list button { padding: 8px 4px; font-size: 1rem; }
+  .odds-distribution .odds-summary { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px 18px; }
+  .odds-distribution .odds-tier { display: flex; }
+  .odds-distribution .odds-tier strong { font-size: 1.25rem; }
+  .delivery-summary-grid, .vehicle-delivery-grid { grid-template-columns: minmax(0,1fr); }
+  .result-sheet-grid { grid-template-columns: repeat(2, minmax(0,1fr)); }
+}
+
+@media (max-width: 390px) {
+  .odds-distribution .odds-tier { display: grid; }
+}
+
+@media (max-width: 600px) {
+  .page-shell, footer { width: calc(100% - 28px); }
+  .topbar { flex-wrap: wrap; gap: 8px; min-height: 0; padding: 10px 0 8px; }
+  .brand { gap: 8px; }
+  .brand-mark img { width: 42px; height: 28px; }
+  .brand-copy strong { font-size: 19px; }
+  .top-actions { width: 100%; justify-content: flex-end; flex-wrap: wrap; gap: 4px; }
+  .top-actions .balance { order: -1; margin: 0 auto 0 0; gap: 5px; }
+  .balance small { display: none; }
+  .balance strong { font-size: 17px; }
+  .lion-coin { width: 24px; height: 24px; }
+  .top-actions .icon-button, .balance-edit-button { width: 40px; min-height: 40px; padding: 6px; }
+  #accountButton { max-width: 110px; min-height: 40px; padding: 6px 10px; }
+  #accountButton span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #accountButton svg { display: none; }
+  .navigation-row { padding: 4px 0 6px; gap: 4px; }
+  .view-navigation { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); width: 100%; }
+  .view-navigation button { flex-direction: column; min-height: 44px; padding: 6px 2px; gap: 3px; font-size: 0.9375rem; white-space: nowrap; }
+  .view-navigation .ui-icon { width: 18px; height: 18px; }
+  .sync-bar { min-height: 22px; font-size: 0.875rem; }
+  .site-announcement { padding: 10px 12px; gap: 10px; }
+  .hero { display: grid; grid-template-columns: minmax(0,1fr); gap: 8px; padding: 10px 0 12px; }
+  .hero h1 { font-size: 24px; margin-bottom: 0; }
+  .hero-actions { justify-content: flex-start; flex-wrap: wrap; gap: 8px; }
+  .hero-actions button { min-height: 40px; }
+  .picker-trigger { padding: 6px 12px; }
+  .workspace { --opening-height: clamp(340px, 50svh, 420px); gap: 16px; }
+  .stage { height: auto; min-height: var(--opening-height); padding: 34px 10px 12px; }
+  .crate-image { height: min(180px, 27svh); }
+  .stage .stage-box-banner { width: min(290px, 84%); }
+  .stage-box-banner { gap: 4px 8px; }
+  .stage-box-banner strong { font-size: 1rem; }
+  .stage-box-banner small { font-size: 1rem; }
+  .stage .stage-status { top: 10px; left: 10px; }
+  .stage .stage-skip { top: 10px; right: 10px; }
+  .stage .open-controls { padding: 2px 10px 4px; gap: 2px; }
+  .draw-count-control { min-height: 34px; }
+  .draw-count-control input[type="range"] { height: 32px; }
+  .draw-count-control button { min-height: 34px; }
+  .stage .open-button { white-space: normal; font-size: 1rem; }
+  .helper { justify-content: flex-start; text-align: left; }
+  .stats-panel { padding: 16px; }
+  .stats-grid { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 14px; }
+  .recent-rows { grid-template-columns: minmax(0,1fr); }
+  .recent-item { padding-block: 12px; }
+  .content-view { margin: 14px 0 22px; }
+  .content-view > .modal-panel { padding: 14px; }
+  .content-view .modal-toolbar h2 { font-size: 22px; }
+  .warehouse-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .warehouse-controls select { width: 100%; min-width: 0; }
+  .warehouse-controls input { grid-column: 1 / -1; width: 100%; }
+  .warehouse-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .warehouse-item { padding: 0 6px 8px; }
+  .warehouse-image { height: 64px; margin: 0 -6px 6px; padding: 8px; }
+  .warehouse-filters { gap: 4px; }
+  .warehouse-filters button { min-height: 36px; padding: 6px 10px; font-size: 0.875rem; }
+  .odds-summary, .evidence-stat-strip, .delivery-evidence-tiers { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+  .odds-tier, .odds-evidence-card, .delivery-statistics-section, .vehicle-delivery-breakdown { padding: 14px; }
+  .odds-tab-list { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 3px; }
+  .odds-tab-list button { font-size: 1rem; padding: 8px 4px; }
+  .save-slot-row { flex-wrap: wrap; gap: 4px; }
+  .save-slot { flex-basis: 100%; }
+  .save-slot-actions { margin-left: auto; }
+  .save-modal-actions { gap: 8px; }
+  .save-rename input { min-width: 0; }
+  .modal { padding: 12px; }
+  .modal-panel { max-height: calc(100dvh - 24px); padding: 16px; }
+  .contains-panel { padding: 0; }
+  .contains-panel > .modal-toolbar { padding: 14px 16px 10px; }
+  #containsModal .modal-toolbar h2 { font-size: clamp(18px, 4.8vw, 22px); line-height: 1.35; }
+  .contains-panel > .modal-intro { padding: 10px 16px; font-size: 1rem; }
+  .pool-expanded .probability-item-list { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .odds-settings-panel { max-height: min(640px, calc(100dvh - 24px)); padding: 0; }
+  .odds-settings-panel > .modal-toolbar { padding: 12px 14px 10px; }
+  .odds-settings-body { padding: 12px 14px; }
+  .odds-settings-actions { padding: 10px 14px; }
+  .custom-odds-grid { grid-template-columns: 1fr; }
+  .custom-odds-row { grid-template-columns: 32px minmax(0, 1fr) 96px; gap: 8px; }
+  .custom-odds-art { width: 32px; height: 32px; }
+  .custom-odds-copy strong { font-size: 0.875rem; }
+  .custom-odds-copy small { font-size: 0.75rem; }
+  .custom-odds-input input { min-width: 0; padding: 4px 6px; }
+  .confirm-actions, .balance-presets { flex-wrap: wrap; }
+  .balance-presets button { min-width: 75px; }
+  .related-sites { grid-template-columns: 1fr; gap: 0; margin-top: 20px; }
+  .related-site { flex-wrap: nowrap; padding-block: 12px; }
+  .related-site-arrow { display: block; }
+  footer { margin-top: 12px; padding: 16px 0 22px; }
+  footer p { font-size: 1rem; }
 }

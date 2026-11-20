@@ -8,6 +8,7 @@ const CONFIG = Object.freeze({
   savesStorageKey: "silver-lions-seasonal-boxes-saves-v1",
   activeSaveStorageKey: "silver-lions-seasonal-boxes-active-save-v1",
   oddsStorageKey: "silver-lions-custom-odds-v1",
+  customSandboxStorageKey: "silver-lions-custom-sandbox-v1",
   maxSaves: 5
 });
 
@@ -178,25 +179,10 @@ const BOXES = Object.freeze([
 
 const DEFAULT_BOX_ID = "military-survival-2026";
 
-const AMBIENT_BACKGROUNDS = Object.freeze({
-  snow: "linear-gradient(135deg, #152e82 0%, #087dab 48%, #b87c43 100%)",
-  snake: "linear-gradient(135deg, #132b3c 0%, #205b76 46%, #0b1724 100%)",
-  "infantry-2025": "linear-gradient(135deg, #9caeba 0%, #5c6972 38%, #2d251f 100%)",
-  "watermelon-2025": "linear-gradient(135deg, #0d767d 0%, #1ca8a4 42%, #a86e3b 100%)",
-  "cupcake-2025": "linear-gradient(135deg, #162a92 0%, #078eaf 48%, #b66d3d 100%)",
-  "horseshoe-2026": "linear-gradient(135deg, #0e2030 0%, #075b8d 50%, #092e40 100%)",
-  "football-2026": "linear-gradient(135deg, #0b1d2d 0%, #0a5a85 50%, #0c1825 100%)",
-  "military-survival-2026": "url(\"assets/military-survival-kit-bg.jpg\")"
-});
-
-// Opening plates never include a baked-in box. The old generated cleanup
-// images left a visible blurred shape at centre,
-// so only untouched official art and the native high-resolution stage plates
-// are allowed here. This keeps the foreground crate and its animation clean.
 const OPENING_BACKGROUNDS = Object.freeze({
   dragon: "dragon-bg.jpg",
   toolbox: "toolbox-bg.jpg",
-  travel: "travel-stage-bg.jpg",
+  travel: "silver-summer.png",
   snow: "silver-winter.png",
   snake: "silver-common.png",
   "infantry-2025": "silver-common.png",
@@ -204,13 +190,13 @@ const OPENING_BACKGROUNDS = Object.freeze({
   "cupcake-2025": "silver-winter.png",
   "horseshoe-2026": "silver-common.png",
   "football-2026": "silver-common.png",
-  "military-survival-2026": "military-survival-kit-bg.jpg"
+  "military-survival-2026": "silver-summer.png"
 });
 
 const OPENING_BACKGROUND_VERSIONS = Object.freeze({
   dragon: "2a8ff7ed1b046a27",
   toolbox: "cfe727ac7eb52ca6",
-  travel: "bc3a483d08a55a38",
+  travel: "025464c546b87c15",
   snow: "9a36266ae1ae5b55",
   snake: "a99938dc4c569297",
   "infantry-2025": "a99938dc4c569297",
@@ -218,10 +204,12 @@ const OPENING_BACKGROUND_VERSIONS = Object.freeze({
   "cupcake-2025": "9a36266ae1ae5b55",
   "horseshoe-2026": "a99938dc4c569297",
   "football-2026": "a99938dc4c569297",
-  "military-survival-2026": "7d7a004407964991"
+  "military-survival-2026": "025464c546b87c15"
 });
 
 // Public sample records contain these three booster tiers.
+
+
 const RP_BOOSTER_RATES = Object.freeze([20, 30, 50]);
 const SL_BOOSTER_RATES = Object.freeze([20, 30, 50]);
 const RP_BOOSTER_VARIANT_WEIGHTS = Object.freeze({ 20: 891, 30: 461, 50: 271 });
@@ -378,7 +366,7 @@ const POOL_LABELS = Object.freeze({
   decoration: "装饰池",
   profile: "头像池",
   loading: "载入画面池",
-  other: "装饰/头像/载入画面等官方奖励池"
+  other: "其他收藏品池"
 });
 
 function browserStorage(name) {
@@ -395,15 +383,14 @@ function createSafeStorage(name) {
     get available() { return Boolean(nativeStorage); },
     getItem(key) {
       const normalizedKey = String(key);
-      if (memory.has(normalizedKey)) return memory.get(normalizedKey);
-      if (!nativeStorage) return null;
+      if (!nativeStorage) return memory.get(normalizedKey) ?? null;
       try {
         const value = nativeStorage.getItem(normalizedKey);
         if (value !== null) memory.set(normalizedKey, value);
         return value;
       } catch {
         disableNativeStorage();
-        return null;
+        return memory.get(normalizedKey) ?? null;
       }
     },
     setItem(key, value) {
@@ -411,7 +398,10 @@ function createSafeStorage(name) {
       const normalizedValue = String(value);
       memory.set(normalizedKey, normalizedValue);
       if (!nativeStorage) return;
-      try { nativeStorage.setItem(normalizedKey, normalizedValue); }
+      try {
+        nativeStorage.setItem(normalizedKey, normalizedValue);
+        if (nativeStorage.getItem(normalizedKey) !== normalizedValue) disableNativeStorage();
+      }
       catch { disableNativeStorage(); }
     },
     removeItem(key) {
@@ -455,47 +445,232 @@ function customOddsIsEnabled(boxId) {
   return customOddsState(boxId).enabled === true;
 }
 
+function hasAnyCustomOddsEnabled() {
+  return Object.values(customOddsSettings || {}).some((entry) => entry && entry.enabled === true);
+}
+
+function slotRankedStats(slot) {
+  const s = slot?.state || {};
+  return {
+    opened: Math.max(0, Number(s.rankedOpened ?? s.totalOpened) || 0),
+    spent: Math.max(0, Number(s.rankedSpent ?? s.totalSpent) || 0),
+    epic: Math.max(0, Number(s.rankedEpic ?? s.epicOrBetter) || 0)
+  };
+}
+
 const $ = (selector, scope = document) => scope.querySelector(selector);
 const $$ = (selector, scope = document) => [...scope.querySelectorAll(selector)];
 const nf = new Intl.NumberFormat("zh-CN");
 const compact = new Intl.NumberFormat("zh-CN", { notation: "compact", maximumFractionDigits: 1 });
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 let saveCollectionCache = null;
-let state = loadState();
+let state = initialState();
 let isOpening = false;
 let audioContext = null;
 let warehouseFilter = "all";
+let warehouseSort = "default";
+let warehouseDeliveryFilter = "all";
+let warehouseSearchQuery = "";
+let warehouseSeason = null;
+let leaderboardSeason = null;
+const sealedWarehouseCache = new Map();
+
+let customSandboxCache = null;
+
+function initialCustomSandbox() {
+  return { balance: CONFIG.startingBalance, totalOpened: 0, totalSpent: 0, epicOrBetter: 0, bestRarity: null, records: [], inventory: [] };
+}
+
+function isCustomSandboxMode(box = currentBox()) {
+  return customOddsIsEnabled(box?.id);
+}
+
+function loadCustomSandbox() {
+  if (customSandboxCache) return customSandboxCache;
+  const fallback = initialCustomSandbox();
+  try {
+    const raw = persistentStorage.getItem(saveStorageKey(CONFIG.customSandboxStorageKey));
+    if (!raw) { customSandboxCache = fallback; return customSandboxCache; }
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) { customSandboxCache = fallback; return customSandboxCache; }
+    customSandboxCache = {
+      balance: Number.isFinite(parsed.balance) && parsed.balance >= 0 ? Math.floor(parsed.balance) : fallback.balance,
+      totalOpened: Math.max(0, Math.floor(Number(parsed.totalOpened) || 0)),
+      totalSpent: Math.max(0, Math.floor(Number(parsed.totalSpent) || 0)),
+      epicOrBetter: Math.max(0, Math.floor(Number(parsed.epicOrBetter) || 0)),
+      bestRarity: RARITIES[parsed.bestRarity] ? parsed.bestRarity : null,
+      records: Array.isArray(parsed.records) ? parsed.records.filter((r) => r && r.name && RARITIES[r.rarity]).map(normalizeStoredRecord).slice(0, 100) : [],
+      inventory: Array.isArray(parsed.inventory) ? compactInventory(parsed.inventory.filter((r) => r && r.name && RARITIES[r.rarity]).map(normalizeStoredRecord)) : []
+    };
+  } catch {
+    customSandboxCache = fallback;
+  }
+  return customSandboxCache;
+}
+
+function saveCustomSandbox(nextSandbox) {
+  const compacted = { ...nextSandbox, inventory: compactInventory(nextSandbox.inventory || []) };
+  customSandboxCache = compacted;
+  persistentStorage.setItem(saveStorageKey(CONFIG.customSandboxStorageKey), JSON.stringify(compacted));
+  return compacted;
+}
+
+function displayState() {
+  return isCustomSandboxMode() ? loadCustomSandbox() : state;
+}
 
 const el = {
-  balance: $("#balanceValue"), opened: $("#openedStat"), spent: $("#spentStat"), epic: $("#epicStat"), best: $("#bestStat"),
-  onlineCount: $("#onlineCount"),
-  recent: $("#recentList"), history: $("#historyList"), stage: $("#stage"), stageStatus: $("#stageStatus"), crate: $("#crateImage"),
-  fx: $("#gameOpenFx"), openOne: $("#openOneButton"), openTen: $("#openTenButton"), drawCount: $("#drawCount"),
-  drawCountValue: $("#drawCountValue"), drawCountMinus: $("#drawCountMinus"), drawCountPlus: $("#drawCountPlus"),
+  balance: $("#balanceValue"), opened: $("#openedStat"), spent: $("#spentStat"), epic: $("#epicStat"), best: $("#bestStat"), customModeStatsBadge: $("#customModeStatsBadge"),
+  onlineCount: $("#onlineCount"), navSeasonBadge: $("#navSeasonBadge"),
+  recent: $("#recentList"), history: $("#historyList"), warehouseSummary: $("#warehouseSummary"), warehouseDeliveryFilter: $("#warehouseDeliveryFilter"), warehouseSort: $("#warehouseSort"), warehouseSearch: $("#warehouseSearch"),
+  warehouseSeasonTabs: $("#warehouseSeasonTabs"), warehouseSeasonNotice: $("#warehouseSeasonNotice"), warehouseSeasonNoticeText: $("#warehouseSeasonNoticeText"),
+  stage: $("#stage"), stageStatus: $("#stageStatus"), crate: $("#crateImage"),
+  fx: $("#gameOpenFx"), openTen: $("#openTenButton"), drawCount: $("#drawCount"),
+  drawCountValue: $("#drawCountValue"),
   selectedOpenLabel: $("#selectedOpenLabel"), selectedOpenCost: $("#selectedOpenCost"),
   sound: $("#soundButton"), toastRegion: $("#toastRegion"), tabs: $("#boxTabs"),
   balanceButton: $("#balanceButton"), warehouseTopButton: $("#warehouseTopButton"), balanceInput: $("#balanceInput"), saveBalanceButton: $("#saveBalanceButton"),
   savesButton: $("#savesButton"), saveSlots: $("#saveSlots"), createSaveButton: $("#createSaveButton"),
   leaderboardButton: $("#leaderboardButton"), shipmentLeaderboard: $("#shipmentLeaderboard"), rateLeaderboard: $("#rateLeaderboard"),
-  customOddsButton: $("#customOddsButton"), customOddsGrid: $("#customOddsGrid"), customOddsEnabled: $("#customOddsEnabled"), customOddsTotal: $("#customOddsTotal"), customOddsValidation: $("#customOddsValidation"), customOddsModeLabel: $("#customOddsModeLabel"), simulationProfileSelect: $("#simulationProfileSelect"), simulationProfileHint: $("#simulationProfileHint"), saveCustomOddsButton: $("#saveCustomOddsButton"), resetCustomOddsButton: $("#resetCustomOddsButton"), oddsModeNote: $("#oddsModeNote"), oddsEvidence: $("#oddsEvidence"), oddsTabList: $("#oddsTabList"), oddsModelContent: $("#oddsModelContent"), oddsProfileName: $("#oddsProfileName"), oddsProfileMeta: $("#oddsProfileMeta"), oddsProfileConfidence: $("#oddsProfileConfidence"),
+  leaderboardSeasonTabs: $("#leaderboardSeasonTabs"), leaderboardSeasonNotice: $("#leaderboardSeasonNotice"), leaderboardSeasonNoticeText: $("#leaderboardSeasonNoticeText"),
+  customOddsButton: $("#customOddsButton"), customOddsGrid: $("#customOddsGrid"), customOddsEnabled: $("#customOddsEnabled"), customOddsTotal: $("#customOddsTotal"), customOddsValidation: $("#customOddsValidation"), customOddsModeLabel: $("#customOddsModeLabel"), simulationProfileSelect: $("#simulationProfileSelect"), simulationProfileHint: $("#simulationProfileHint"), saveCustomOddsButton: $("#saveCustomOddsButton"), resetCustomOddsButton: $("#resetCustomOddsButton"), oddsEvidence: $("#oddsEvidence"), oddsTabList: $("#oddsTabList"), oddsModelContent: $("#oddsModelContent"), oddsProfileName: $("#oddsProfileName"), oddsCustomBadge: $("#oddsCustomBadge"), oddsBoxName: $("#oddsBoxName"),
   lootPreview: $("#lootPreview"), crateCharge: $("#crateCharge"), stageSkipButton: $("#stageSkipButton"),
-  stageBoxName: $("#stageBoxName"), stageBoxMeta: $("#stageBoxMeta"), stageOddsButton: $("#stageOddsButton"), caseToggle: $("#caseToggleButton"),
+  stageBoxName: $("#stageBoxName"), stageBackdrop: $("#stageBackdrop"), stageOddsButton: $("#stageOddsButton"), caseToggle: $("#caseToggleButton"),
   mobileCaseScrim: $("#mobileCaseScrim"), mobileMoreButton: $("#mobileMoreButton"), mobileMorePanel: $("#mobileMorePanel")
 };
 
+const seasonDate = new Intl.DateTimeFormat("zh-CN", { dateStyle: "medium", timeStyle: "short" });
+
+function seasonInfo() {
+  const currentSeason = window.LotteryCloud?.currentSeason?.() || 1;
+  const seasons = window.LotteryCloud?.seasons?.() || [{ id: currentSeason, code: `S${currentSeason}`, name: `S${currentSeason} 赛季`, status: "active", startedAt: null, sealedAt: null }];
+  return { currentSeason, seasons };
+}
+
+function renderSeasonNavBadge() {
+  if (!el.navSeasonBadge) return;
+  const { currentSeason, seasons } = seasonInfo();
+  const visible = currentSeason > 1 || seasons.length > 1;
+  el.navSeasonBadge.hidden = !visible;
+  if (visible) el.navSeasonBadge.textContent = `S${currentSeason} 赛季`;
+}
+
+function renderAdminEntry(href) {
+  const existing = $("#adminEntryButton");
+  const existingMobile = $("#mobileAdminEntryButton");
+  if (!href) {
+    existing?.remove();
+    existingMobile?.remove();
+    return;
+  }
+  if (!existing) {
+    const actions = $(".top-actions");
+    const accountBtn = $("#accountButton");
+    if (actions) {
+      const link = document.createElement("a");
+      link.id = "adminEntryButton";
+      link.className = "compact-button admin-entry-button";
+      link.href = href;
+      link.title = "打开管理后台";
+      link.setAttribute("aria-label", "管理后台");
+      link.innerHTML = `<i data-icon="shield-check"></i><span>管理后台</span>`;
+      if (accountBtn && accountBtn.parentNode === actions) actions.insertBefore(link, accountBtn);
+      else actions.prepend(link);
+    }
+  } else {
+    existing.href = href;
+  }
+  if (!existingMobile && el.mobileMorePanel) {
+    const mobileLink = document.createElement("a");
+    mobileLink.id = "mobileAdminEntryButton";
+    mobileLink.className = "mobile-more-item admin-entry-mobile";
+    mobileLink.href = href;
+    mobileLink.innerHTML = `<i data-icon="shield-check"></i><span>管理后台</span>`;
+    el.mobileMorePanel.prepend(mobileLink);
+  } else if (existingMobile) {
+    existingMobile.href = href;
+  }
+  refreshIcons();
+}
+
+function formatSeasonSealedAt(value) {
+  if (!value) return "";
+  const time = new Date(value);
+  return Number.isNaN(time.getTime()) ? "" : seasonDate.format(time);
+}
+
+function readFrozenLocalSeason(seasonId) {
+  const key = window.LotteryCloud?.storageKeyForSeason
+    ? window.LotteryCloud.storageKeyForSeason(CONFIG.savesStorageKey, seasonId)
+    : (seasonId > 1 ? `${CONFIG.savesStorageKey}:s${seasonId}` : CONFIG.savesStorageKey);
+  const collection = parseStoredCollection(persistentStorage.getItem(key));
+  if (!collection) return { exists: false, opened: 0, spent: 0, epic: 0, inventory: [] };
+  const slots = Object.values(collection.slots || {});
+  const stats = slots.reduce((acc, slot) => ({
+    opened: acc.opened + Math.max(0, Number(slot.state?.totalOpened) || 0),
+    spent: acc.spent + Math.max(0, Number(slot.state?.totalSpent) || 0),
+    epic: acc.epic + Math.max(0, Number(slot.state?.epicOrBetter) || 0)
+  }), { opened: 0, spent: 0, epic: 0 });
+  return {
+    exists: true,
+    ...stats,
+    inventory: compactInventory(slots.flatMap((slot) => Array.isArray(slot.state?.inventory) ? slot.state.inventory : []))
+  };
+}
+
+function renderLeaderboardSeasonControls(payload = {}) {
+  const info = seasonInfo();
+  const currentSeason = Number(payload.currentSeason) || info.currentSeason;
+  const seasons = Array.isArray(payload.seasons) && payload.seasons.length ? payload.seasons : info.seasons;
+  const shownSeason = Number(payload.season) || leaderboardSeason || currentSeason;
+  if (el.leaderboardSeasonTabs) {
+    if (seasons.length > 1) {
+      el.leaderboardSeasonTabs.hidden = false;
+      el.leaderboardSeasonTabs.innerHTML = [...seasons].reverse().map((s) => {
+        const active = s.id === shownSeason;
+        const sealed = s.status === "sealed";
+        const icon = sealed ? '<i data-icon="lock"></i>' : "";
+        return `<button type="button" role="tab" aria-selected="${active}" class="${active ? "active" : ""}" data-lb-season="${s.id}">${icon}${escapeHtml(s.code)}${sealed ? " 已封存" : " 当前"}</button>`;
+      }).join("");
+    } else {
+      el.leaderboardSeasonTabs.hidden = true;
+      el.leaderboardSeasonTabs.innerHTML = "";
+    }
+  }
+  const activeMeta = seasons.find((s) => s.id === shownSeason);
+  const isSealed = Boolean(payload.readonly || (activeMeta && activeMeta.status === "sealed"));
+  if (el.leaderboardSeasonNotice && el.leaderboardSeasonNoticeText) {
+    if (isSealed) {
+      el.leaderboardSeasonNotice.hidden = false;
+      const sealedText = formatSeasonSealedAt(payload.sealedAt || activeMeta?.sealedAt);
+      el.leaderboardSeasonNoticeText.textContent = `S${shownSeason} 排行榜已封存 · 仅可查看，数据永久定格${sealedText ? `于 ${sealedText}` : ""}，不会再变更。`;
+    } else if (hasAnyCustomOddsEnabled()) {
+      el.leaderboardSeasonNotice.hidden = false;
+      el.leaderboardSeasonNoticeText.textContent = "已开启自定义爆率 · 当前状态下不会提交或计入排行榜统计（仅默认概率抽数参与排名）。";
+    } else {
+      el.leaderboardSeasonNotice.hidden = true;
+    }
+  }
+  refreshIcons();
+}
+
 function updateOnlineCount() {
-  if (el.onlineCount) el.onlineCount.textContent = "本地";
+  if (el.onlineCount) el.onlineCount.textContent = window.LotteryCloud?.onlineLabel() || "本地";
+  renderSeasonNavBadge();
 }
 
 updateOnlineCount();
 
 function leaderboardStats() {
   const collection = loadSaveCollection();
-  return Object.values(collection.slots).reduce((total, slot) => ({
-    opened: total.opened + Math.max(0, Number(slot.state?.totalOpened) || 0),
-    spent: total.spent + Math.max(0, Number(slot.state?.totalSpent) || 0),
-    epic: total.epic + Math.max(0, Number(slot.state?.epicOrBetter) || 0)
-  }), { opened: 0, spent: 0, epic: 0 });
+  return Object.values(collection.slots).reduce((total, slot) => {
+    const ranked = slotRankedStats(slot);
+    return {
+      opened: total.opened + ranked.opened,
+      spent: total.spent + ranked.spent,
+      epic: total.epic + ranked.epic
+    };
+  }, { opened: 0, spent: 0, epic: 0 });
 }
 
 function displayPlayerName(player) { return player.username || "玩家"; }
@@ -511,15 +686,27 @@ function renderLeaderboardList(element, players, mode) {
   element.innerHTML = players.length ? players.map((player, index) => leaderboardRow(player, index, mode)).join("") : `<li class="leaderboard-empty">暂无符合条件的玩家</li>`;
 }
 
-function openLeaderboard() {
+function openLeaderboard(requestedSeason) {
   openModal("leaderboardModal");
+  const { currentSeason, seasons } = seasonInfo();
+  const targetSeason = Number(requestedSeason) || leaderboardSeason || currentSeason;
+  leaderboardSeason = seasons.some((s) => s.id === targetSeason) ? targetSeason : currentSeason;
+  renderLeaderboardSeasonControls({ season: leaderboardSeason, currentSeason, seasons });
   // 每个存档一行，附一行全部存档合计；两张榜都按各自指标排序
+  if (window.LotteryCloud?.isOnline()) { window.LotteryCloud.loadLeaderboard(leaderboardSeason); return; }
+  if (leaderboardSeason < currentSeason) {
+    const frozen = readFrozenLocalSeason(leaderboardSeason);
+    const localRows = frozen.opened > 0
+      ? [{ username: `本机 S${leaderboardSeason} 存档`, tag: "已封存", opened: frozen.opened, spent: frozen.spent, epic: frozen.epic, rate: frozen.opened ? frozen.epic / frozen.opened : 0 }]
+      : [];
+    renderLeaderboardList(el.shipmentLeaderboard, localRows, "shipment");
+    renderLeaderboardList(el.rateLeaderboard, localRows, "rate");
+    return;
+  }
   const collection = loadSaveCollection();
   const activeId = activeSaveId(collection);
   const perSlot = Object.values(collection.slots).map((slot) => {
-    const opened = Math.max(0, Number(slot.state?.totalOpened) || 0);
-    const spent = Math.max(0, Number(slot.state?.totalSpent) || 0);
-    const epic = Math.max(0, Number(slot.state?.epicOrBetter) || 0);
+    const { opened, spent, epic } = slotRankedStats(slot);
     return { username: slot.name, tag: slot.id === activeId ? "当前" : "", opened, spent, epic, rate: opened ? epic / opened : 0 };
   });
   const totals = perSlot.reduce((acc, slot) => ({
@@ -556,16 +743,18 @@ function parseStoredCollection(value) {
   } catch { return null; }
 }
 
+function saveStorageKey(key) { return window.LotteryCloud?.storageKey(key) || key; }
+
 function loadSaveCollection() {
   if (saveCollectionCache) return saveCollectionCache;
-  const stored = parseStoredCollection(persistentStorage.getItem(CONFIG.savesStorageKey));
+  const stored = parseStoredCollection(persistentStorage.getItem(saveStorageKey(CONFIG.savesStorageKey)));
   if (stored) {
     saveCollectionCache = stored;
     return saveCollectionCache;
   }
 
   let legacy = initialState();
-  const legacyValue = persistentStorage.getItem(CONFIG.storageKey) ?? persistentStorage.getItem(CONFIG.legacyStorageKey);
+  const legacyValue = persistentStorage.getItem(saveStorageKey(CONFIG.storageKey)) ?? persistentStorage.getItem(saveStorageKey(CONFIG.legacyStorageKey));
   if (legacyValue) {
     try {
       const parsed = JSON.parse(legacyValue);
@@ -579,21 +768,23 @@ function loadSaveCollection() {
 }
 
 function activeSaveId(collection) {
-  const id = persistentStorage.getItem(CONFIG.activeSaveStorageKey) || collection.activeId;
+  const id = persistentStorage.getItem(saveStorageKey(CONFIG.activeSaveStorageKey)) || collection.activeId;
   return collection.slots[id] ? id : Object.keys(collection.slots)[0];
 }
 
 function persistSaveCollection(collection) {
   saveCollectionCache = collection;
-  persistentStorage.setItem(CONFIG.savesStorageKey, JSON.stringify(collection));
-  persistentStorage.setItem(CONFIG.activeSaveStorageKey, activeSaveId(collection));
+  collection.activeId = collection.slots[collection.activeId] ? collection.activeId : Object.keys(collection.slots)[0];
+  persistentStorage.setItem(saveStorageKey(CONFIG.savesStorageKey), JSON.stringify(collection));
+  persistentStorage.setItem(saveStorageKey(CONFIG.activeSaveStorageKey), collection.activeId);
+  window.LotteryCloud?.markDirty();
 }
 
 function readActiveSave() {
   const collection = loadSaveCollection();
   const id = activeSaveId(collection);
   collection.activeId = id;
-  persistentStorage.setItem(CONFIG.activeSaveStorageKey, id);
+  persistentStorage.setItem(saveStorageKey(CONFIG.activeSaveStorageKey), id);
   return collection.slots[id].state;
 }
 
@@ -619,15 +810,18 @@ function renderSaveSlots() {
     const isActive = slot.id === activeId;
     const actions = `
       <div class="save-slot-actions">
-        <button class="save-slot-action" type="button" data-save-rename="${escapeHtml(slot.id)}" title="重命名" aria-label="重命名"><i data-lucide="pencil"></i></button>
-        <button class="save-slot-action" type="button" data-save-export="${escapeHtml(slot.id)}" title="导出" aria-label="导出"><i data-lucide="download"></i></button>
-        <button class="save-slot-action danger${armedDeleteSaveId === slot.id ? " armed" : ""}" type="button" data-save-delete="${escapeHtml(slot.id)}" title="${armedDeleteSaveId === slot.id ? "再次点击确认删除" : "删除"}" aria-label="删除"><i data-lucide="trash-2"></i></button>
+        <button class="save-slot-action" type="button" data-save-rename="${escapeHtml(slot.id)}" title="重命名" aria-label="重命名"><i data-icon="pencil"></i></button>
+        <button class="save-slot-action" type="button" data-save-export="${escapeHtml(slot.id)}" title="导出" aria-label="导出"><i data-icon="download"></i></button>
+        <button class="save-slot-action danger${armedDeleteSaveId === slot.id ? " armed" : ""}" type="button" data-save-delete="${escapeHtml(slot.id)}" title="${armedDeleteSaveId === slot.id ? "再次点击确认删除" : "删除"}" aria-label="删除"><i data-icon="trash-2"></i></button>
       </div>`;
     const nameBlock = renamingSaveId === slot.id
-      ? `<span class="save-rename"><input type="text" id="saveRenameInput" maxlength="24" value="${escapeHtml(slot.name)}" aria-label="存档名称"><button class="save-slot-action" type="button" data-save-rename-confirm="${escapeHtml(slot.id)}" title="确定"><i data-lucide="check"></i></button><button class="save-slot-action" type="button" data-save-rename-cancel title="取消"><i data-lucide="x"></i></button></span>`
+      ? `<span class="save-rename"><input type="text" id="saveRenameInput" maxlength="24" value="${escapeHtml(slot.name)}" aria-label="存档名称"><button class="save-slot-action" type="button" data-save-rename-confirm="${escapeHtml(slot.id)}" title="确定"><i data-icon="check"></i></button><button class="save-slot-action" type="button" data-save-rename-cancel title="取消"><i data-icon="x"></i></button></span>`
       : `<strong>${escapeHtml(slot.name)}</strong><small>已开启 ${nf.format(Number(slot.state?.totalOpened) || 0)} 次</small>`;
+    const control = renamingSaveId === slot.id
+      ? `<div class="save-slot${isActive ? " active" : ""}"><span>${nameBlock}</span></div>`
+      : `<button class="save-slot${isActive ? " active" : ""}" type="button" data-save-slot="${escapeHtml(slot.id)}"><span>${nameBlock}</span>${isActive ? '<i data-icon="check"></i>' : ""}</button>`;
     return `<div class="save-slot-row">
-      <button class="save-slot${isActive ? " active" : ""}" type="button" data-save-slot="${escapeHtml(slot.id)}"><span>${nameBlock}</span>${isActive ? '<i data-lucide="check"></i>' : ""}</button>
+      ${control}
       ${actions}
     </div>`;
   }).join("");
@@ -648,6 +842,7 @@ function renameSave(id) {
 }
 
 function confirmRenameSave(id) {
+  if (window.LotteryCloud?.isOnline() && !window.LotteryCloud.canPlay()) { window.LotteryCloud.promptLogin(); return; }
   const input = $("#saveRenameInput");
   const name = String(input?.value || "").trim().slice(0, 24);
   if (!name) {
@@ -666,6 +861,7 @@ function confirmRenameSave(id) {
 
 function deleteSave(id) {
   if (isOpening) return;
+  if (window.LotteryCloud?.isOnline() && !window.LotteryCloud.canPlay()) { window.LotteryCloud.promptLogin(); return; }
   const collection = loadSaveCollection();
   if (!collection.slots[id]) return;
   if (Object.keys(collection.slots).length <= 1) {
@@ -678,10 +874,11 @@ function deleteSave(id) {
     return;
   }
   const name = collection.slots[id].name;
+  const wasActive = activeSaveId(collection) === id;
   delete collection.slots[id];
   armedDeleteSaveId = null;
   renamingSaveId = null;
-  if (activeSaveId(collection) === id) {
+  if (wasActive) {
     const nextId = Object.keys(collection.slots).sort((a, b) => a.localeCompare(b))[0];
     collection.activeId = nextId;
     persistSaveCollection(collection);
@@ -709,7 +906,7 @@ function exportSave(id) {
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
   anchor.href = url;
-  anchor.download = `${slot.name.replace(/[\\/:*?"<>|]/g, "_") || "存档"}-${new Date().toISOString().slice(0, 10)}.json`;
+  anchor.download = `${slot.name.replace(/[\\/:*?"<>|]/g, "_") || "存档"}-${new Date().toLocaleDateString("sv-SE")}.json`;
   document.body.appendChild(anchor);
   anchor.click();
   anchor.remove();
@@ -717,16 +914,42 @@ function exportSave(id) {
   showToast("存档已导出");
 }
 
+let pendingImportCollection = null;
+
+function validImportedState(value) {
+  return value && typeof value === "object" && !Array.isArray(value)
+    && ["balance", "totalOpened", "totalSpent", "epicOrBetter"].every(key => Number.isSafeInteger(value[key]) && value[key] >= 0)
+    && value.balance <= 999999999999 && value.totalSpent <= 999999999999
+    && Array.isArray(value.records) && value.records.length <= 100
+    && Array.isArray(value.inventory) && value.inventory.length <= 5000;
+}
+
 function importSave(file) {
   if (isOpening) return;
+  if (window.LotteryCloud?.isOnline() && !window.LotteryCloud.canPlay()) { window.LotteryCloud.promptLogin(); return; }
+  if (file.size > 4194304) { showToast("存档文件过大，最多 4 MB", "error"); return; }
   const reader = new FileReader();
   reader.onload = () => {
     try {
       const parsed = JSON.parse(String(reader.result));
+      if (parsed?.app === "war-thunder-silver-box-lottery" && parsed.format === 2 && validSaveCollection(parsed.collection)) {
+        const slots = Object.entries(parsed.collection.slots);
+        if (slots.length > CONFIG.maxSaves || !slots.every(([id, slot]) => /^[a-zA-Z0-9_-]{1,64}$/.test(id) && validImportedState(slot?.state))) {
+          showToast("备份数据无效或超出允许范围", "error"); return;
+        }
+        if (new Blob([JSON.stringify(parsed.collection)]).size > 900000) {
+          showToast("备份内容过大，请先清理仓库记录", "error"); return;
+        }
+        pendingImportCollection = parsed.collection;
+        openModal("importCollectionModal"); return;
+      }
       const importedState = parsed?.slot?.state;
       if (parsed?.app !== "war-thunder-silver-box-lottery" || !importedState || typeof importedState !== "object" || Array.isArray(importedState)) {
-        showToast("不是有效的存档文件");
+        showToast("不是有效的存档文件", "error");
         return;
+      }
+      if (!validImportedState(importedState)) {
+        showToast("存档数据无效或超出允许范围", "error"); return;
       }
       const collection = loadSaveCollection();
       if (Object.keys(collection.slots).length >= CONFIG.maxSaves) {
@@ -737,19 +960,24 @@ function importSave(file) {
       while (collection.slots[`save-${number}`]) number += 1;
       const id = `save-${number}`;
       const name = String(parsed.slot?.name || `导入 ${number}`).trim().slice(0, 24) || `导入 ${number}`;
-      collection.slots[id] = { id, name, updatedAt: Date.now(), state: importedState };
-      persistSaveCollection(collection);
+      const nextCollection = { ...collection, slots: { ...collection.slots, [id]: { id, name, updatedAt: Date.now(), state: importedState } } };
+      if (new Blob([JSON.stringify(nextCollection)]).size > 900000) {
+        showToast("存档内容过大，请先清理仓库记录", "error"); return;
+      }
+      persistSaveCollection(nextCollection);
       renderSaveSlots();
       showToast(`已导入 ${name}，切换后生效`);
     } catch {
-      showToast("存档文件解析失败");
+      showToast("存档文件解析失败", "error");
     }
   };
+  reader.onerror = () => showToast("无法读取存档文件", "error");
   reader.readAsText(file);
 }
 
 function switchSave(id) {
   if (isOpening) return;
+  if (window.LotteryCloud?.isOnline() && !window.LotteryCloud.canPlay()) { window.LotteryCloud.promptLogin(); return; }
   const collection = loadSaveCollection();
   if (!collection.slots[id] || id === activeSaveId(collection)) return;
   collection.activeId = id;
@@ -763,6 +991,7 @@ function switchSave(id) {
 
 function createSave() {
   if (isOpening) return;
+  if (window.LotteryCloud?.isOnline() && !window.LotteryCloud.canPlay()) { window.LotteryCloud.promptLogin(); return; }
   const collection = loadSaveCollection();
   if (Object.keys(collection.slots).length >= CONFIG.maxSaves) return;
   let number = 1;
@@ -863,11 +1092,17 @@ function archivedRewardArtMarkup(item, extraClass = "") {
   // card made unrelated rewards look identical and was misleading in restored
   // warehouses. Never synthesize or borrow a thumbnail here.
   const label = localizedRewardName(item?.name || "", rewardArtKind(item), item?.boxId || "") || item?.name || "奖励";
-  return `<span class="missing-reward-art ${extraClass}" role="img" aria-label="${escapeHtml(`${label}（官方图片待补）`)}"><i data-lucide="image-off"></i><small>官方图片待补</small></span>`;
+  return `<span class="missing-reward-art ${extraClass}" role="img" aria-label="${escapeHtml(`${label}（官方图片待补）`)}"><i data-icon="image-off"></i><small>官方图片待补</small></span>`;
 }
 
 window.WTRewardImageError = (image) => {
   if (!image?.parentNode) return;
+  if (image.dataset.rewardOriginal) {
+    const original = image.dataset.rewardOriginal;
+    delete image.dataset.rewardOriginal;
+    image.src = original;
+    return;
+  }
   const fallback = document.createRange().createContextualFragment(archivedRewardArtMarkup({
     name: image.alt || "奖励",
     rewardType: image.dataset.rewardType || "other"
@@ -1059,7 +1294,8 @@ function vehicleDeliverySummary(box, vehicleWeight, jackpotWeight, profileId = "
 
 function deliveryFormBadgeMarkup(form) {
   const normalized = normalizeDeliveryOutcome(form, "mixed");
-  return `<small class="delivery-form-tag delivery-form-${normalized}">${escapeHtml(DELIVERY_FORM_LABELS[normalized] || DELIVERY_FORM_LABELS.mixed)}</small>`;
+  const label = { direct: "仅入库", coupon: "仅兑换券", mixed: "券或入库" }[normalized];
+  return `<span class="delivery-form-tag" title="${DELIVERY_FORM_LABELS[normalized]}">${label}</span>`;
 }
 
 function vehicleDeliveryBreakdownMarkup(summary) {
@@ -1260,38 +1496,6 @@ function inferStoredRewardType(box, name) {
   return types.length === 1 ? types[0] : "";
 }
 
-function resolvedPoolReward(box, picked, selected) {
-  const name = typeof selected === "string" ? selected : selected?.name;
-  if (picked.poolKey === "vehicles" || picked.poolKey === "jackpot") {
-    // The template represents the whole vehicle pool. Once a concrete
-    // vehicle is selected, clear that marker so the result card uses the
-    // selected vehicle's own artwork instead of the pool representative.
-    return { ...picked, poolSummary: false, name, displayName: localizedRewardName(name, "vehicle", box.id), image: window.REWARD_CATALOG?.displayImage(name, "vehicle", box.id) || "", fit: "contain", delivery: deliveryForm(box.id, "vehicle", name), boxId: box.id };
-  }
-  const rewardType = typeof selected === "object" && selected?.rewardType ? selected.rewardType : inferStoredRewardType(box, name);
-  if (!rewardType) throw new Error(`Verified reward type is ambiguous: ${box.id}/${name}`);
-  if (rewardType === "profile") {
-    const delivery = deliveryForm(box.id, rewardType, name);
-    return { ...picked, name, displayName: localizedRewardName(name, rewardType, box.id), rarity: collectibleRarity(rewardType, delivery, picked.rarity), rewardType, image: window.REWARD_CATALOG?.displayImage(name, rewardType, box.id) || "", fit: "cover", delivery, boxId: box.id };
-  }
-  if (rewardType === "camouflage") {
-    const delivery = deliveryForm(box.id, rewardType, name);
-    return { ...picked, name, displayName: localizedRewardName(name, rewardType, box.id), rarity: collectibleRarity(rewardType, delivery, picked.rarity), rewardType, image: window.REWARD_CATALOG?.displayImage(name, rewardType, box.id) || "", fit: "contain", delivery, boxId: box.id };
-  }
-  const delivery = deliveryForm(box.id, rewardType, name);
-  return {
-    ...picked,
-    name,
-    displayName: localizedRewardName(name, rewardType, box.id),
-    rarity: collectibleRarity(rewardType, delivery, picked.rarity),
-    rewardType,
-      image: window.REWARD_CATALOG?.displayImage(name, rewardType, box.id) || "",
-    fit: rewardType === "loading" ? "cover" : "contain",
-    delivery,
-    boxId: box.id
-  };
-}
-
 function randomFloat() {
   if (crypto?.getRandomValues) { const value = new Uint32Array(1); crypto.getRandomValues(value); return value[0] / 4294967296; }
   return Math.random();
@@ -1349,13 +1553,15 @@ function poolItemPresentation(box, poolKey, value) {
   };
 }
 
-function oddsItemMarkup(item) {
+function oddsItemMarkup(item, poolRarity) {
+  const baseRarity = item.rarity || poolRarity;
+  const rarity = item.category === "collectible" ? collectibleRarity(item.rewardType, item.delivery, baseRarity) : baseRarity;
   const isVehicle = item.rewardType === "vehicle";
   const displayName = isVehicle
     ? storedRewardIdentityName(item.displayName || item.name)
     : item.displayName || item.name;
   const deliveryTag = isVehicle ? deliveryFormBadgeMarkup(item.delivery) : "";
-  return `<div class="probability-item"><div class="probability-item-art">${itemVisualMarkup(item, "odds-item-art")}</div><div class="probability-item-copy"><strong>${escapeHtml(displayName)}</strong>${deliveryTag}${item.detail ? `<small>${escapeHtml(item.detail)}</small>` : ""}</div><b>${formatProbability(item.probability)}%</b></div>`;
+  return `<div class="probability-item rarity-${rarity}"><div class="probability-item-art">${itemVisualMarkup(item, "odds-item-art")}</div><div class="probability-item-copy"><strong>${escapeHtml(displayName)}</strong></div><div class="prize-facts"><b>${formatProbability(item.probability)}%</b>${deliveryTag}</div></div>`;
 }
 
 function rewardTemplateDefinitions(box, { profileId = "" } = {}) {
@@ -1494,47 +1700,38 @@ function sortOpeningResults(results) {
     .map(({ reward }) => reward);
 }
 
-function startOpening(count) {
-  if (isOpening) return;
+let requestingOpening = false;
+async function startOpening(count) {
+  if (isOpening || requestingOpening) return;
+  requestingOpening = true;
+  try {
+    await window.LotteryCloud.requestOpening(count, commitOpening);
+  } catch {
+    showToast("无法读取本机开箱记录，请重试", "error");
+  } finally { requestingOpening = false; }
+}
+
+function commitOpening(count, lastGuestDraw) {
+  if (isOpening) return false;
   count = Math.max(1, Math.min(10, Math.floor(Number(count) || 1)));
-  const cost = CONFIG.singleCost * count;
-  if (state.balance < cost) { showToast(`银狮不足，还需要 ${nf.format(cost - state.balance)}`, "error"); playTone("error"); return; }
+  const customMode = isCustomSandboxMode();
+  const sourceState = customMode ? loadCustomSandbox() : state;
+  if (sourceState.balance < CONFIG.singleCost * count) { showToast('银狮不足', 'error'); return; }
+  let transaction;
+  try {
+    transaction = window.LotteryOpening.calculateOpening(sourceState, count, drawReward, RARITIES, CONFIG.singleCost, Date.now(), {
+      excludeFromLeaderboard: customMode
+    });
+  }
+  catch (error) { showToast('开箱失败，余额未扣除：' + error.message, 'error'); return; }
+  const keyboardFocus = document.activeElement === el.openTen && el.openTen.matches(":focus-visible");
+  const committed = customMode ? saveCustomSandbox(transaction.next) : (state = transaction.next, saveState(), state);
   isOpening = true;
-  state.balance -= cost; state.totalSpent += cost; state.totalOpened += count;
-  const results = Array.from({ length: count }, drawReward);
-  results.forEach((reward) => {
-    if (reward.silver) state.balance += reward.silver;
-    if (RARITIES[reward.rarity].rank >= 2) state.epicOrBetter += 1;
-    if (!state.bestRarity || RARITIES[reward.rarity].rank > RARITIES[state.bestRarity].rank) state.bestRarity = reward.rarity;
-    const record = {
-      name: reward.name,
-      displayName: reward.displayName || reward.name,
-      image: reward.image,
-      fit: reward.fit,
-      rarity: reward.rarity,
-      category: reward.category,
-      silver: Number.isFinite(reward.silver) ? reward.silver : null,
-      boxId: reward.boxId,
-      stackKey: reward.stackKey || null,
-      boosterType: reward.boosterType || null,
-      boosterPercent: Number.isFinite(reward.boosterPercent) ? reward.boosterPercent : null,
-      orderIcon: reward.orderIcon || null,
-      wagerIcon: reward.wagerIcon || null,
-      wagerCount: Number.isFinite(reward.wagerCount) ? reward.wagerCount : null,
-      detail: reward.detail || null,
-      rewardType: reward.rewardType || null,
-      delivery: reward.delivery || null,
-      deliveryOutcome: reward.deliveryOutcome || null,
-      quantity: Number.isFinite(reward.quantity) && reward.quantity > 0 ? Math.floor(reward.quantity) : 1,
-      time: Date.now()
-    };
-    state.records.unshift(record);
-    if (reward.category !== "currency") state.inventory.unshift({ ...record, silver: null });
-  });
-  state.records = state.records.slice(0, 100);
-  saveState(); renderDashboard();
-  const featured = [...results].sort((a, b) => RARITIES[b.rarity].rank - RARITIES[a.rarity].rank)[0];
-  runGameAnimation(featured, sortOpeningResults(results));
+  el.balance.textContent = nf.format(committed.balance);
+  setButtonsDisabled(true);
+  const featured = [...transaction.results].sort((a,b) => RARITIES[b.rarity].rank-RARITIES[a.rarity].rank)[0];
+  runGameAnimation(featured, sortOpeningResults(transaction.results), keyboardFocus, lastGuestDraw);
+  return true;
 }
 
 let openTimers = [];
@@ -1547,33 +1744,49 @@ function clearOpenTimers() {
 
 // Matches the in-game flow: crate charges up, bursts, then the rewards land
 // centered on the stage. No modal, no claim step.
-function runGameAnimation(featured, results) {
+function runGameAnimation(featured, results, keyboardFocus, lastGuestDraw) {
   clearOpenTimers();
   el.stage.classList.remove("results-visible");
   el.stage.classList.add("opening");
   el.stageStatus.textContent = "正在开启...";
-  el.fx.hidden = false;
+  el.fx.hidden = reducedMotion;
   el.stageSkipButton.hidden = reducedMotion;
+  if (keyboardFocus && !reducedMotion) el.stageSkipButton.focus({ preventScroll: true });
   playTone("open");
 
-  const burstAt = reducedMotion ? 0 : 560;
-  const landAt = reducedMotion ? 60 : 1180;
-
   const finish = () => {
+    const restoreFocus = keyboardFocus && (document.activeElement === el.stageSkipButton || document.activeElement === document.body);
     clearOpenTimers();
+    skipOpening = null;
     el.fx.hidden = true;
     el.stageSkipButton.hidden = true;
     el.stage.classList.remove("opening", "bursting", "crate-returning");
     el.stage.classList.add("results-visible");
-    renderResults(results);
+    if (!el.lootPreview.classList.contains("results")) renderResults(results);
     el.stageStatus.textContent = "奖励已获得";
     playTone(featured.rarity === "legendary" ? "legendary" : "success");
     isOpening = false;
-    setButtonsDisabled(false);
+    renderDashboard();
+    if (lastGuestDraw && window.LotteryCloud.guestRemaining() === 0) {
+      window.LotteryCloud.promptGuestLimit();
+      return;
+    }
+    if (restoreFocus) (el.openTen.disabled ? el.drawCount : el.openTen).focus({ preventScroll: true });
   };
 
-  openTimers.push(window.setTimeout(() => el.stage.classList.add("bursting"), burstAt));
-  openTimers.push(window.setTimeout(finish, landAt));
+  renderLootPreview();
+  if (reducedMotion) {
+    finish();
+    return;
+  }
+  // The client starts the prize sequence after two seconds, then reveals one per second.
+  openTimers.push(window.setTimeout(() => {
+    el.fx.hidden = true;
+    renderResults(results);
+    el.stage.classList.add("results-visible");
+    renderDashboard();
+    openTimers.push(window.setTimeout(finish, results.length * 1000));
+  }, 2000));
   skipOpening = finish;
 }
 
@@ -1586,7 +1799,7 @@ function resetOpeningStage() {
   el.stage.classList.remove("opening", "bursting", "crate-returning", "results-visible");
   el.stageStatus.textContent = "补给箱已就绪";
   renderLootPreview();
-  setButtonsDisabled(false);
+  renderDashboard();
 }
 
 function boxAssetUrl(asset, version) {
@@ -1619,123 +1832,112 @@ function applyBoxArtFallback(image) {
 
 function applyBoxArt(image, primaryUrl, fallbackUrl, alt = "") {
   if (!image) return;
+  const nextUrl = primaryUrl || "";
+  const sameSrc = image.getAttribute("src") === nextUrl;
   image.dataset.boxFallback = fallbackUrl || "";
   delete image.dataset.boxFallbackApplied;
   image.classList.remove("box-art-fallback", "box-art-unavailable");
-  image.onerror = () => applyBoxArtFallback(image);
+  if (!sameSrc) {
+    image.classList.add("is-loading");
+    image.onload = () => image.classList.remove("is-loading");
+  }
+  image.onerror = () => {
+    image.classList.remove("is-loading");
+    applyBoxArtFallback(image);
+  };
   image.alt = alt;
-  image.src = primaryUrl || "";
+  if (!sameSrc) {
+    image.src = nextUrl;
+    if (image.complete && image.naturalWidth > 0) image.classList.remove("is-loading");
+  }
+}
+
+function scrollActiveBoxIntoView() {
+  const container = el.tabs;
+  const active = container?.querySelector(".box-tab.active");
+  if (!container || !active || active.hidden || container.clientHeight <= 0) return;
+  const cRect = container.getBoundingClientRect();
+  const aRect = active.getBoundingClientRect();
+  const relTop = aRect.top - cRect.top;
+  const relBottom = aRect.bottom - cRect.top;
+  if (relTop < 0) {
+    container.scrollTop = Math.max(0, container.scrollTop + relTop - 8);
+  } else if (relBottom > container.clientHeight) {
+    container.scrollTop += relBottom - container.clientHeight + 8;
+  }
 }
 
 function renderBoxTabs() {
-  el.tabs.innerHTML = BOXES.map((box) => `<button class="box-tab${box.id === state.selectedBox ? " active" : ""}" type="button" data-box="${box.id}"><img data-box-primary="${escapeHtml(boxIconUrl(box))}" data-box-fallback="${escapeHtml(boxFallbackUrl(box))}" alt=""><span><strong>${box.name}</strong><small>${box.english}</small></span></button>`).join("");
+  const prevScrollTop = el.tabs.scrollTop;
+  el.tabs.innerHTML = BOXES.map((box) => `<button class="box-tab${box.id === state.selectedBox ? " active" : ""}" aria-pressed="${box.id === state.selectedBox}" type="button" data-box="${box.id}" data-search="${escapeHtml((box.name + " " + box.english).toLowerCase())}"><img data-box-primary="${escapeHtml("assets/" + (window.rewardThumbnail({image:box.icon}) || box.icon))}" data-box-fallback="${escapeHtml(boxFallbackUrl(box))}" alt=""><span><strong>${box.name}</strong></span></button>`).join("");
+  const search = $("#boxSearch").value.trim().toLowerCase();
+  el.tabs.querySelectorAll("[data-box]").forEach(button => { button.hidden = !button.dataset.search.includes(search); });
   for (const image of el.tabs.querySelectorAll("img[data-box-primary]")) {
     applyBoxArt(image, image.dataset.boxPrimary, image.dataset.boxFallback);
   }
+  el.tabs.scrollTop = prevScrollTop;
+  scrollActiveBoxIntoView();
 }
 
 function selectBox(id) {
   if (isOpening || !BOXES.some((box) => box.id === id)) return;
-  state.selectedBox = id; saveState(); renderSelectedBox(); renderDashboard();
+  state.selectedBox = id; saveState(); resetOpeningStage(); restoreOpeningStage(); renderDashboard(); renderHistory();
+  if (!mobileViewport()) el.tabs.querySelector(`[data-box="${id}"]`)?.focus({ preventScroll: true });
 }
 
 function renderSelectedBox() {
   const box = currentBox();
+  el.stage.dataset.box = box.id;
   if (!isOpening) el.stage.classList.remove("results-visible", "crate-returning");
-  const pageBackground = AMBIENT_BACKGROUNDS[box.id] || `url("assets/${box.background}")`;
-  document.documentElement.style.setProperty("--page-bg", pageBackground);
-  const openingAsset = OPENING_BACKGROUNDS[box.id] || OPENING_BACKGROUNDS.dragon;
-  const openingVersion = OPENING_BACKGROUND_VERSIONS[box.id] || OPENING_BACKGROUND_VERSIONS.dragon;
-  el.stage.style.setProperty("--stage-bg", `url("${boxAssetUrl(openingAsset, openingVersion)}")`);
-  el.stage.style.setProperty("--stage-bg-size", "cover");
-  el.stage.style.setProperty("--stage-bg-position", "center");
+  const backdropUrl = boxAssetUrl(OPENING_BACKGROUNDS[box.id], OPENING_BACKGROUND_VERSIONS[box.id]);
+  if (el.stageBackdrop.getAttribute("src") !== backdropUrl) {
+    applyBoxArt(el.stageBackdrop, backdropUrl, boxFallbackUrl(box));
+  }
   applyBoxArt(el.crate, boxIconUrl(box), boxFallbackUrl(box), `战争雷霆${box.name}`);
   el.stageBoxName.textContent = box.english;
-  el.stageBoxMeta.textContent = box.id.includes("2026") ? "2026 SEASON" : box.id.includes("2025") ? "2025 SEASON" : "SEASONAL BOX";
-  $("#pageTitle").textContent = box.name; $("#pageDescription").textContent = box.description;
-  renderBoxTabs(); renderOdds(); renderLootPreview();
+  $("#pageTitle").textContent = box.name;
+  if (el.customOddsButton) {
+    const customActive = isCustomSandboxMode(box);
+    el.customOddsButton.classList.toggle("is-active", customActive);
+    const span = el.customOddsButton.querySelector("span");
+    if (span) span.textContent = customActive ? "自定义爆率 · 独立模式" : "自定义爆率";
+  }
+  renderBoxTabs();
+  if (!$("#oddsModal").hidden) renderOdds();
+  renderLootPreview();
+  if (!$("#containsModal").hidden) renderContains();
 }
 
-function itemVisualMarkup(item, extraClass = "") {
-  if (item.orderIcon) {
-    return `<span class="reward-layered-icon order-art ${extraClass}" role="img" aria-label="${escapeHtml(item.name || "作战指令")}"><img class="layer-base" loading="lazy" decoding="async" src="assets/official-orders/items_orders_bg.png" alt=""><img class="layer-order-mark" loading="lazy" decoding="async" src="assets/${escapeHtml(item.orderIcon)}" alt=""></span>`;
+function restoreOpeningStage() {
+  renderSelectedBox();
+  // One opening commits all its rewards with the same timestamp, newest first.
+  const active = displayState();
+  const latest = active.records[0];
+  if (!latest?.time || latest.boxId !== state.selectedBox) return;
+  const batch = [];
+  for (const record of active.records.slice(0, 10)) {
+    if (record.time !== latest.time || record.boxId !== latest.boxId) break;
+    batch.push(record);
   }
-  if (item.wagerIcon) {
-    const count = Number.isFinite(Number(item.wagerCount)) && Number(item.wagerCount) > 1 ? `<b class="wager-count">${Math.floor(Number(item.wagerCount))}</b>` : "";
-    return `<span class="reward-layered-icon wager-art ${extraClass}" role="img" aria-label="${escapeHtml(item.name || "任务合同")}"><img class="layer-base" loading="lazy" decoding="async" src="assets/official-wagers/wager_background.png" alt=""><img class="layer-wager-lion" loading="lazy" decoding="async" src="assets/official-wagers/item_type_warpoints.svg" alt=""><img class="layer-wager-mark" loading="lazy" decoding="async" src="assets/${escapeHtml(item.wagerIcon)}" alt="">${count}</span>`;
-  }
-  if (item.boosterType && Number.isFinite(Number(item.boosterPercent))) {
-    const type = item.boosterType === "sl" ? "sl" : "rp";
-    const percent = Math.max(0, Math.floor(Number(item.boosterPercent)));
-    const raster = boosterArtPath(type, percent);
-    return `<img loading="lazy" decoding="async" class="contain booster-card-raster ${extraClass}" src="assets/${raster}" alt="${escapeHtml(item.name || `${percent}% Booster`)}" data-reward-type="consumable" data-reward-image-class="${escapeHtml(extraClass)}" onerror="window.WTRewardImageError(this)">`;
-  }
-  if (item.poolSummary) {
-    const label = POOL_LABELS[item.poolKey] || "官方奖池";
-    const box = item.box || BOXES.find((entry) => entry.id === item.boxId);
-    const representative = box && item.poolKey ? poolItems(box, item.poolKey)[0] : null;
-    if (representative) {
-      const presentation = poolItemPresentation(box, item.poolKey, representative);
-      if (presentation.image) {
-        // Keep the real catalog artwork, but never copy the representative
-        // vehicle's delivery label into the whole pool summary.
-        return itemVisualMarkup({ ...presentation, name: presentation.name, displayName: presentation.name, boxId: box.id }, extraClass);
-      }
-    }
-    return `<span class="reward-pool-art ${extraClass}" role="img" aria-label="${escapeHtml(label)}"><i data-lucide="layers-3"></i><small>${escapeHtml(label)}</small></span>`;
-  }
-  const resolvedImage = item.image || "";
-  const image = resolvedImage === "wagers.png" || resolvedImage === "order-crossed.png"
-    ? `${resolvedImage}?v=20260811-0051`
-    : resolvedImage;
-  if (!resolvedImage) return archivedRewardArtMarkup(item, extraClass);
-  const src = String(image).startsWith("data:") ? image : `assets/${image}`;
-  return `<img loading="lazy" decoding="async" class="${item.fit || "cover"} ${extraClass}" src="${src}" alt="${escapeHtml(item.name || "")}" data-reward-type="${escapeHtml(rewardArtKind(item))}" data-reward-image-class="${escapeHtml(extraClass)}" onerror="window.WTRewardImageError(this)">`;
+  el.stage.classList.add("results-visible");
+  renderResults(sortOpeningResults(batch.reverse()));
+  el.stageStatus.textContent = "奖励已获得";
 }
 
-function rewardResultText(reward, isSilver) {
-  if (isSilver) {
-    return {
-      strong: `${nf.format(reward.silver)}<img class="loot-value-coin" src="assets/silver-lion-items.png" alt="">`,
-      small: "银狮"
-    };
-  }
-
-  if (reward.boosterType && Number.isFinite(Number(reward.boosterPercent))) {
-    const icon = reward.boosterType === "sl" ? "sl-booster-icon.png" : "rp-booster-icon.png";
-    return {
-      strong: `+${Math.floor(Number(reward.boosterPercent))}%<img class="loot-value-booster-icon" src="assets/${icon}" alt="">`,
-      small: "增益方案"
-    };
-  }
-
-  const quantity = Number.isFinite(reward.quantity) && reward.quantity > 1 ? Math.floor(reward.quantity) : 1;
-  if (reward.stackKey === "universal-backup") {
-    return quantity > 1
-      ? { strong: `×${quantity}`, small: "通用备用载具" }
-      : { strong: "通用备用载具", small: "" };
-  }
-
-  const name = escapeHtml(displayNameWithDelivery(reward.displayName || reward.name, reward));
-  if (String(reward.stackKey || "").startsWith("battle-order") || String(reward.stackKey || "").startsWith("mission-wager")) {
-    return { strong: name, small: "" };
-  }
-  return { strong: `${name}${quantity > 1 ? ` ×${quantity}` : ""}`, small: RARITIES[reward.rarity].label };
-}
-
-const SILVER_COIN_VISUAL = '<span class="loot-silver-coin"><img src="assets/silver-lion-coin.png" alt=""></span>';
-
-function lootSlotMarkup({ visual, strong, small, extraClass = "", delay = 0 }) {
-  const hasSubtitle = String(small || "").trim().length > 0;
-  const cls = `loot-preview-item${extraClass ? ` ${extraClass}` : ""}${hasSubtitle ? "" : " no-subtitle"}`;
-  const style = delay ? ` style="animation-delay:${delay}ms"` : "";
-  return `<div class="${cls}"${style}>${visual}<strong>${strong}</strong>${hasSubtitle ? `<small>${small}</small>` : ""}</div>`;
+function rewardToneClass(reward) {
+  if ((Number.isFinite(reward.silver) && reward.silver > 0) || reward.category === "currency") return "reward-tone-silver";
+  if (reward.boosterType) return reward.boosterType === "sl" ? "reward-tone-gold" : "reward-tone-research";
+  if (reward.stackKey === "universal-backup") return "reward-tone-backup";
+  if (reward.orderIcon || reward.wagerIcon || /^(battle-order|mission-wager)/.test(reward.stackKey || "")) return "reward-tone-gold";
+  return "reward-tone-neutral";
 }
 
 function renderLootPreview() {
   // Do not reveal potential rewards before the player opens a box.
-  el.lootPreview.classList.remove("results", "single");
+  el.lootPreview.classList.remove("results", "single", "two-rows");
   el.lootPreview.style.removeProperty("--result-count");
+  el.lootPreview.style.removeProperty("--result-columns");
+  el.lootPreview.style.removeProperty("--result-weight");
   el.lootPreview.style.removeProperty("width");
   el.lootPreview.innerHTML = "";
 }
@@ -1746,29 +1948,23 @@ function renderResults(results) {
   el.lootPreview.classList.toggle("single", results.length === 1);
   const count = Math.max(1, Math.min(10, results.length));
   el.lootPreview.style.setProperty("--result-count", String(count));
-  el.lootPreview.style.setProperty("--mobile-result-columns", String(Math.min(count, 5)));
-  // Keep 1-10 as a centered strip; larger draws use ten compact rows.
-  const columns = Math.min(count, 10);
-  el.lootPreview.style.width = `min(94%, ${columns * 112}px)`;
-  el.lootPreview.style.gridTemplateColumns = `repeat(${columns}, minmax(0, 1fr))`;
-  el.lootPreview.style.left = "50%";
-  el.lootPreview.style.right = "auto";
-  el.lootPreview.style.transform = "translateX(-50%)";
+  const widths = results.map(reward => reward.category === "vehicle" && reward.deliveryOutcome === "direct" ? 1.5 : 1);
+  el.lootPreview.style.setProperty("--result-columns", widths.map(w => `minmax(0,${w}fr)`).join(" "));
+  el.lootPreview.style.setProperty("--result-weight", String(widths.reduce((sum, w) => sum + w, 0)));
+  el.lootPreview.scrollLeft = 0;
   el.lootPreview.innerHTML = results.map((reward, index) => {
-    const isSilver = Number.isFinite(reward.silver) && reward.silver > 0;
-    const text = rewardResultText(reward, isSilver);
-    return lootSlotMarkup({
-      visual: itemVisualMarkup(reward, reward.boosterType ? "loot-booster-card" : ""),
-      strong: text.strong,
-      small: escapeHtml(text.small),
-      extraClass: `loot-result rarity-${reward.rarity} category-${reward.category || "other"}${String(reward.stackKey || "").startsWith("battle-order") ? " is-order" : ""}${String(reward.stackKey || "").startsWith("mission-wager") ? " is-wager" : ""}`,
-      delay: index * 55
-    });
+    const visual = itemVisualMarkup(reward, reward.boosterType ? "loot-booster-card" : "");
+    const classes = `loot-preview-item loot-result rarity-${reward.rarity} ${rewardToneClass(reward)} category-${reward.category || "other"}`;
+    return `<div class="${classes}" style="--prize-delay:${index * 1000}ms"><div class="loot-art">${visual}</div>${stageCaption(reward)}</div>`;
   }).join("");
 }
 
 function renderDashboard() {
-  el.balance.textContent = nf.format(state.balance); el.opened.textContent = nf.format(state.totalOpened); el.spent.textContent = compact.format(state.totalSpent); el.epic.textContent = nf.format(state.epicOrBetter); el.best.textContent = state.bestRarity ? RARITIES[state.bestRarity].label : "暂无";
+  const active = displayState();
+  const customMode = isCustomSandboxMode();
+  el.balance.textContent = nf.format(active.balance); el.opened.textContent = nf.format(active.totalOpened); el.spent.textContent = compact.format(active.totalSpent); el.epic.textContent = nf.format(active.epicOrBetter); el.best.textContent = active.bestRarity ? RARITIES[active.bestRarity].label : "暂无";
+  el.best.className = active.bestRarity ? `rarity-${active.bestRarity}` : "";
+  if (el.customModeStatsBadge) el.customModeStatsBadge.hidden = !customMode;
   setButtonsDisabled(isOpening); renderRecent(); updateSoundButton();
 }
 
@@ -1778,23 +1974,36 @@ function selectedDrawCount() {
 }
 
 function updateDrawCountUI() {
-  const count = selectedDrawCount();
+  const remaining = window.LotteryCloud?.guestRemaining() ?? 10;
+  const limit = Math.max(1, Math.min(10, remaining));
+  el.drawCount.max = String(limit);
+  el.drawCount.disabled = remaining === 0;
+  $("#drawCountMax").disabled = remaining === 0;
+  const count = Math.min(selectedDrawCount(), limit);
   const cost = CONFIG.singleCost * count;
   if (el.drawCount && String(count) !== el.drawCount.value) el.drawCount.value = String(count);
   if (el.drawCountValue) el.drawCountValue.value = String(count);
-  if (el.selectedOpenLabel) el.selectedOpenLabel.textContent = `购买并使用 x${count}`;
+  el.selectedOpenLabel.textContent = remaining === 0 ? "登录 / 注册后继续" : `购买并使用 ×${count}`;
+  el.selectedOpenCost.parentElement.hidden = remaining === 0;
   if (el.selectedOpenCost) el.selectedOpenCost.textContent = nf.format(cost);
+  el.openTen.setAttribute("aria-label", remaining === 0 ? "登录或注册后继续开箱" : `购买并使用 ${count} 个箱子，花费 ${nf.format(cost)} 银狮`);
 }
 
 function setButtonsDisabled(disabled) {
   updateDrawCountUI();
-  el.openOne.disabled = disabled || state.balance < CONFIG.singleCost;
-  el.openTen.disabled = disabled || state.balance < CONFIG.singleCost * selectedDrawCount();
+  if (el.customOddsButton) el.customOddsButton.disabled = isOpening;
+  const allowedToDraw = window.LotteryCloud?.canPlay() || (window.LotteryCloud?.guestRemaining() ?? 0) > 0;
+  el.openTen.disabled = disabled || (allowedToDraw && displayState().balance < CONFIG.singleCost * selectedDrawCount());
 }
 
 function renderRecent() {
-  if (!state.records.length) { el.recent.innerHTML = `<div class="empty-state"><i data-lucide="package-open"></i><span>尚无补给记录</span></div>`; refreshIcons(); return; }
-  el.recent.innerHTML = state.records.slice(0, 5).map((record) => recordMarkup(record, "recent")).join("");
+  const activeRecords = displayState().records || [];
+  if (!activeRecords.length) { el.recent.innerHTML = `<div class="empty-state"><i data-icon="package-open"></i><span>尚无补给记录</span></div>`; refreshIcons(); return; }
+  const expanded = el.recent.querySelector("details")?.open;
+  const rows = activeRecords.slice(0, 10).map(record => recordMarkup(record));
+  const older = rows.slice(4);
+  el.recent.innerHTML = `<div class="recent-rows">${rows.slice(0, 4).join("")}</div>` +
+    (older.length ? `<details class="recent-more"${expanded ? " open" : ""}><summary>更早的记录（${older.length}）</summary><div class="recent-rows">${older.join("")}</div></details>` : "");
 }
 
 function recordQuantity(record) {
@@ -1832,14 +2041,6 @@ function recordStackKey(record) {
   return identity;
 }
 
-function warehouseSourceLabel(record) {
-  if (recordStackKey(record) === "universal-backup") return "通用备用载具";
-  if (record.category === "vehicle") return "载具";
-  if (record.category === "collectible") return "收藏品";
-  if (record.category === "consumable") return "消耗品";
-  return "银狮箱奖励";
-}
-
 function warehouseDeliveryMarkup(record) {
   const label = deliveryLabel(record);
   if (!label) return "";
@@ -1848,120 +2049,348 @@ function warehouseDeliveryMarkup(record) {
 }
 
 function warehouseDisplayName(record) {
-  if (recordStackKey(record) === "universal-backup") return "通用备用载具";
   const rewardType = record.category === "vehicle" ? "vehicle" : record.rewardType || "other";
   const localized = localizedRewardName(record.name || "奖励", rewardType, record.boxId || "");
   return stripDeliverySuffix(String(localized !== record.name ? localized : record.displayName || localized)
     .replace(/\s*[×x]\s*\d+\s*$/i, ""));
 }
 
-function renderHistory() {
+const WAREHOUSE_GROUPS = Object.freeze([
+  { key: "vehicle", label: "载具" },
+  { key: "collectible", label: "收藏品" },
+  { key: "consumable", label: "消耗品" }
+]);
+
+const WAREHOUSE_COLLATOR = new Intl.Collator("zh-CN", { numeric: true, sensitivity: "base" });
+
+function warehouseSubTypeRank(record) {
+  if (record.category === "vehicle") return 0;
+  if (record.category === "collectible") {
+    return { camouflage: 10, decoration: 11, profile: 12, loading: 13, decal: 14, other: 15 }[record.rewardType] ?? 19;
+  }
+  if (record.stackKey === "universal-backup" || String(record.name || "").includes("备用")) return 20;
+  if (record.boosterType === "rp" || String(record.stackKey || "").startsWith("rp-booster")) return 21;
+  if (record.boosterType === "sl" || String(record.stackKey || "").startsWith("sl-booster")) return 22;
+  if (record.orderIcon || String(record.stackKey || "").startsWith("battle-order") || String(record.name || "").includes("作战指令")) return 23;
+  if (record.wagerIcon || String(record.stackKey || "").startsWith("mission-wager") || String(record.name || "").includes("合同")) return 24;
+  return 29;
+}
+
+function warehouseBoosterPercent(record) {
+  const direct = Number(record.boosterPercent);
+  if (Number.isFinite(direct) && direct > 0) return direct;
+  const match = String(record.name || "").match(/(\d+)\s*%/);
+  return match ? Number(match[1]) : 0;
+}
+
+function warehouseCompare(a, b, mode = "default") {
+  if (mode === "count-desc") {
+    return b.count - a.count || (RARITIES[b.rarity]?.rank ?? 0) - (RARITIES[a.rarity]?.rank ?? 0) || WAREHOUSE_COLLATOR.compare(a.displayName, b.displayName);
+  }
+  if (mode === "count-asc") {
+    return a.count - b.count || (RARITIES[b.rarity]?.rank ?? 0) - (RARITIES[a.rarity]?.rank ?? 0) || WAREHOUSE_COLLATOR.compare(a.displayName, b.displayName);
+  }
+  const rarityDiff = (RARITIES[b.rarity]?.rank ?? 0) - (RARITIES[a.rarity]?.rank ?? 0);
+  if (rarityDiff !== 0) return rarityDiff;
+  const subTypeDiff = warehouseSubTypeRank(a) - warehouseSubTypeRank(b);
+  if (subTypeDiff !== 0) return subTypeDiff;
+  if (a.boosterType || b.boosterType) {
+    const pctDiff = warehouseBoosterPercent(b) - warehouseBoosterPercent(a);
+    if (pctDiff !== 0) return pctDiff;
+  }
+  if (mode === "rarity") {
+    return b.count - a.count || WAREHOUSE_COLLATOR.compare(a.displayName, b.displayName);
+  }
+  const nameDiff = WAREHOUSE_COLLATOR.compare(a.displayName, b.displayName);
+  if (nameDiff !== 0) return nameDiff;
+  const deliveryRank = (item) => ({ coupon: 0, mixed: 1, direct: 2 }[storedDeliveryOutcome(item)] ?? 3);
+  return deliveryRank(a) - deliveryRank(b) || b.count - a.count;
+}
+
+function warehouseSectionSummary(items) {
+  const totalCount = items.reduce((sum, item) => sum + item.count, 0);
+  return `${nf.format(items.length)} 种 · 共 ${nf.format(totalCount)} 件`;
+}
+
+function resetWarehouseFilters() {
+  warehouseFilter = "all";
+  warehouseDeliveryFilter = "all";
+  warehouseSearchQuery = "";
+  $$("#warehouseFilters button").forEach((item) => item.classList.toggle("active", item.dataset.filter === "all"));
+  if (el.warehouseDeliveryFilter) el.warehouseDeliveryFilter.value = "all";
+  if (el.warehouseSearch) el.warehouseSearch.value = "";
+  renderHistory();
+}
+
+function hasCustomSandboxData() {
+  const sandbox = loadCustomSandbox();
+  return isCustomSandboxMode() || hasAnyCustomOddsEnabled() || sandbox.totalOpened > 0 || sandbox.inventory.length > 0;
+}
+
+function renderWarehouseSeasonTabs(currentSeason, seasons, shownTab, showCustomTab) {
+  if (!el.warehouseSeasonTabs) return;
+  const sealedTabs = seasons.filter((s) => s.status === "sealed");
+  if (!sealedTabs.length && !showCustomTab) {
+    el.warehouseSeasonTabs.hidden = true;
+    el.warehouseSeasonTabs.innerHTML = "";
+    return;
+  }
+  const activeMeta = seasons.find((s) => s.id === currentSeason);
+  const buttons = [
+    `<button type="button" role="tab" aria-selected="${shownTab === currentSeason}" class="${shownTab === currentSeason ? "active" : ""}" data-wh-season="${currentSeason}">${escapeHtml(activeMeta?.code || `S${currentSeason}`)} 正式仓库</button>`
+  ];
+  if (showCustomTab) {
+    buttons.push(`<button type="button" role="tab" aria-selected="${shownTab === "custom"}" class="${shownTab === "custom" ? "active" : ""}" data-wh-season="custom">自定义爆率仓库</button>`);
+  }
+  for (const s of [...sealedTabs].reverse()) {
+    const active = shownTab === s.id;
+    buttons.push(`<button type="button" role="tab" aria-selected="${active}" class="${active ? "active" : ""}" data-wh-season="${s.id}"><i data-icon="lock"></i>${escapeHtml(s.code)} 封存(只读)</button>`);
+  }
+  el.warehouseSeasonTabs.hidden = false;
+  el.warehouseSeasonTabs.innerHTML = buttons.join("");
+}
+
+function renderWarehouseItems(rawRecords, emptyTitle, emptyDetail) {
   const inventory = new Map();
-  state.inventory.map(normalizeStoredRecord).forEach((record) => {
+  (rawRecords || []).map(normalizeStoredRecord).forEach((record) => {
     const key = recordStackKey(record);
     if (!inventory.has(key)) inventory.set(key, { ...record, count: 0, stackKey: key, displayName: warehouseDisplayName(record) });
     const item = inventory.get(key);
     item.count += recordQuantity(record);
     item.displayName = warehouseDisplayName(record);
   });
-  const items = [...inventory.values()].filter((record) => warehouseFilter === "all" || record.category === warehouseFilter);
-  el.history.innerHTML = items.length ? items.map(warehouseItemMarkup).join("") : `<div class="empty-state warehouse-empty"><i data-lucide="archive"></i><strong>仓库是空的</strong><span>开启箱子后，获得的消耗品、收藏品和载具会按数量堆叠在这里。</span></div>`;
+  const allItems = [...inventory.values()];
+  const query = warehouseSearchQuery.trim().toLowerCase();
+  const items = allItems.filter((record) => {
+    if (warehouseFilter !== "all" && record.category !== warehouseFilter) return false;
+    if (warehouseDeliveryFilter !== "all") {
+      if (!["vehicle", "collectible"].includes(record.category)) return false;
+      if (storedDeliveryOutcome(record) !== warehouseDeliveryFilter) return false;
+    }
+    if (query) {
+      const haystack = `${record.displayName || ""} ${record.name || ""}`.toLowerCase();
+      if (!haystack.includes(query)) return false;
+    }
+    return true;
+  });
+
+  if (el.warehouseSummary) {
+    if (!allItems.length) {
+      el.warehouseSummary.textContent = "空仓库";
+    } else if (items.length === allItems.length) {
+      el.warehouseSummary.textContent = warehouseSectionSummary(allItems);
+    } else {
+      el.warehouseSummary.textContent = `筛选 ${warehouseSectionSummary(items)}`;
+    }
+  }
+
+  if (!items.length) {
+    el.history.innerHTML = allItems.length
+      ? `<div class="empty-state warehouse-empty"><i data-icon="search"></i><strong>没有符合筛选条件的物品</strong><span>可尝试切换交付形态或清空搜索词。</span><button type="button" class="plain-button" id="clearWarehouseFiltersButton">清除筛选</button></div>`
+      : `<div class="empty-state warehouse-empty"><i data-icon="archive"></i><strong>${escapeHtml(emptyTitle)}</strong><span>${escapeHtml(emptyDetail)}</span></div>`;
+    refreshIcons();
+    $("#clearWarehouseFiltersButton")?.addEventListener("click", resetWarehouseFilters);
+    return;
+  }
+
+  const useGroupedSections = warehouseFilter !== "all" || warehouseSort === "default";
+  if (useGroupedSections) {
+    const targetGroups = warehouseFilter === "all"
+      ? WAREHOUSE_GROUPS
+      : WAREHOUSE_GROUPS.filter((group) => group.key === warehouseFilter);
+    const sections = targetGroups.map((group) => {
+      const groupItems = items
+        .filter((item) => item.category === group.key)
+        .sort((a, b) => warehouseCompare(a, b, warehouseSort));
+      if (!groupItems.length) return "";
+      return `<section class="warehouse-section" aria-label="${group.label}">
+        <header class="warehouse-section-head"><h3>${group.label}</h3><span>${warehouseSectionSummary(groupItems)}</span></header>
+        <div class="warehouse-grid">${groupItems.map(warehouseItemMarkup).join("")}</div>
+      </section>`;
+    }).filter(Boolean);
+    el.history.innerHTML = sections.join("");
+  } else {
+    const sorted = [...items].sort((a, b) => warehouseCompare(a, b, warehouseSort));
+    el.history.innerHTML = `<div class="warehouse-grid">${sorted.map(warehouseItemMarkup).join("")}</div>`;
+  }
   refreshIcons();
 }
 
+function renderHistory() {
+  const { currentSeason, seasons } = seasonInfo();
+  const showCustomTab = hasCustomSandboxData();
+  const defaultTab = isCustomSandboxMode() ? "custom" : currentSeason;
+  const isKnownTab = warehouseSeason === "custom" ? showCustomTab : seasons.some((s) => s.id === warehouseSeason);
+  const shownTab = isKnownTab ? warehouseSeason : defaultTab;
+  renderWarehouseSeasonTabs(currentSeason, seasons, shownTab, showCustomTab);
+
+  if (shownTab === "custom") {
+    const sandbox = loadCustomSandbox();
+    if (el.warehouseSeasonNotice && el.warehouseSeasonNoticeText) {
+      el.warehouseSeasonNotice.hidden = false;
+      el.warehouseSeasonNoticeText.textContent = `自定义爆率独立仓库 · 累计开启 ${nf.format(sandbox.totalOpened)} 次 · 史诗+ ${nf.format(sandbox.epicOrBetter)} 件 · 与正式存档箱子数及库存完全隔离，不计入排行榜。`;
+    }
+    renderWarehouseItems(sandbox.inventory, "自定义爆率仓库是空的", "启用自定义爆率后开启箱子，单独的统计与物品会记录在这里，不会影响正式仓库。");
+    return;
+  }
+
+  const validSeason = shownTab;
+  const seasonMeta = seasons.find((s) => s.id === validSeason);
+  const isSealed = Boolean(seasonMeta && seasonMeta.status === "sealed");
+
+  if (!isSealed) {
+    if (el.warehouseSeasonNotice) el.warehouseSeasonNotice.hidden = true;
+    renderWarehouseItems(state.inventory, "仓库是空的", "开启箱子后，获得的消耗品、收藏品和载具会按数量堆叠在这里。");
+    return;
+  }
+
+  const sealedAtText = formatSeasonSealedAt(seasonMeta?.sealedAt);
+  if (window.LotteryCloud?.isOnline() && window.LotteryCloud?.isLoggedIn?.()) {
+    const cacheKey = `${validSeason}:${window.LotteryCloud.storageKeyForSeason("", validSeason)}`;
+    const cached = sealedWarehouseCache.get(cacheKey);
+    if (!cached) {
+      if (el.warehouseSeasonNotice && el.warehouseSeasonNoticeText) {
+        el.warehouseSeasonNotice.hidden = false;
+        el.warehouseSeasonNoticeText.textContent = `正在读取 S${validSeason} 封存仓库…`;
+      }
+      if (el.warehouseSummary) el.warehouseSummary.textContent = "读取中";
+      el.history.innerHTML = `<div class="empty-state warehouse-empty"><i data-icon="lock"></i><strong>正在读取 S${validSeason} 封存仓库</strong><span>封存记录仅供浏览，无法修改。</span></div>`;
+      refreshIcons();
+      window.LotteryCloud.loadArchiveWarehouse(validSeason)
+        .then((archive) => { sealedWarehouseCache.set(cacheKey, { ok: true, archive }); })
+        .catch((error) => { sealedWarehouseCache.set(cacheKey, { ok: false, error: error.message || "加载失败" }); })
+        .finally(() => { if (warehouseSeason === validSeason) renderHistory(); });
+      return;
+    }
+    if (!cached.ok) {
+      if (el.warehouseSeasonNotice && el.warehouseSeasonNoticeText) {
+        el.warehouseSeasonNotice.hidden = false;
+        el.warehouseSeasonNoticeText.textContent = `S${validSeason} 封存仓库读取失败：${cached.error}`;
+      }
+      el.history.innerHTML = `<div class="empty-state warehouse-empty"><i data-icon="lock"></i><strong>读取失败</strong><span>${escapeHtml(cached.error)}</span></div>`;
+      refreshIcons();
+      return;
+    }
+    const { archive } = cached;
+    const summary = archive.summary || {};
+    if (el.warehouseSeasonNotice && el.warehouseSeasonNoticeText) {
+      el.warehouseSeasonNotice.hidden = false;
+      const sealDisplay = formatSeasonSealedAt(archive.sealedAt) || sealedAtText;
+      el.warehouseSeasonNoticeText.textContent = `S${validSeason} 仓库已封存（只读）· 仅支持筛选与查看，无法开箱、导入或修改 · S${validSeason} 累计开启 ${nf.format(summary.opened || 0)} 次 · 史诗+ ${nf.format(summary.epic || 0)} 件${sealDisplay ? ` · 封存时间 ${sealDisplay}` : ""}`;
+    }
+    renderWarehouseItems(
+      archive.inventory || [],
+      archive.exists ? `S${validSeason} 封存仓库为空` : `暂无 S${validSeason} 封存记录`,
+      archive.exists ? `您在 S${validSeason} 赛季未保留物品记录。` : `该账号在 S${validSeason} 封存后注册，或 S${validSeason} 赛季暂无记录。`
+    );
+    return;
+  }
+
+  const localFrozen = readFrozenLocalSeason(validSeason);
+  if (el.warehouseSeasonNotice && el.warehouseSeasonNoticeText) {
+    el.warehouseSeasonNotice.hidden = false;
+    el.warehouseSeasonNoticeText.textContent = window.LotteryCloud?.isOnline()
+      ? `S${validSeason} 仓库已封存（只读）· 当前未登录，仅展示本机浏览器 S${validSeason} 本地缓存；登录后可查看账号云端封存仓库。`
+      : `S${validSeason} 本地仓库已封存（只读）· 共开启 ${nf.format(localFrozen.opened)} 次 · 史诗+ ${nf.format(localFrozen.epic)} 件${sealedAtText ? ` · 封存时间 ${sealedAtText}` : ""}`;
+  }
+  renderWarehouseItems(
+    localFrozen.inventory,
+    `本机暂无 S${validSeason} 封存记录`,
+    window.LotteryCloud?.isOnline() ? "登录您的 S1 账号后即可查看云端封存仓库。" : `您在 S${validSeason} 赛季没有本地开箱物品记录。`
+  );
+}
+
 function warehouseItemMarkup(record) {
-  const normalized = normalizeStoredRecord(record);
-  const delivery = warehouseDeliveryMarkup(normalized);
-  const title = deliveryLabel(normalized) ? `${normalized.name}（${deliveryLabel(normalized)}）` : normalized.name;
-  return `<article class="warehouse-item rarity-${normalized.rarity}" title="${escapeHtml(title)}">
-    <span class="warehouse-count">${normalized.count}</span>
-    <div class="warehouse-image">${itemVisualMarkup(normalized)}</div>
-    <span class="warehouse-source">${warehouseSourceLabel(normalized)}</span>
-    ${delivery}
-    <strong class="warehouse-name">${escapeHtml(warehouseDisplayName(normalized))}</strong>
+  const delivery = warehouseDeliveryMarkup(record);
+  const boosterSubtag = record.boosterType
+    ? `<span class="warehouse-subtag is-${record.boosterType === "sl" ? "sl" : "rp"}">${record.boosterType === "sl" ? "银狮增益" : "研发增益"}</span>`
+    : "";
+  const meta = delivery || boosterSubtag;
+  const label = deliveryLabel(record);
+  const displayName = record.displayName || warehouseDisplayName(record);
+  const title = label ? `${displayName}（${label}）` : displayName;
+  return `<article class="warehouse-item rarity-${record.rarity} ${rewardToneClass(record)}" title="${escapeHtml(title)}">
+    <span class="warehouse-count">${nf.format(record.count)}</span>
+    <div class="warehouse-image">${itemVisualMarkup(record)}</div>
+    <strong class="warehouse-name">${escapeHtml(displayName)}</strong>
+    ${meta ? `<div class="warehouse-meta">${meta}</div>` : ""}
   </article>`;
 }
 
-function recordMarkup(record, mode) {
+const recordDate = new Intl.DateTimeFormat("zh-CN", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
+
+function recordMarkup(record) {
   record = normalizeStoredRecord(record);
-  const time = new Intl.DateTimeFormat("zh-CN", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).format(record.time);
+  const time = recordDate.format(record.time);
   const rewardType = record.category === "vehicle" ? "vehicle" : record.rewardType || "other";
   const localized = localizedRewardName(record.name, rewardType, record.boxId || "");
   const displayName = localized !== record.name ? localized : record.displayName || localized;
-  return `<div class="${mode}-item rarity-${record.rarity}"><div class="${mode}-icon">${itemVisualMarkup(record)}</div><div class="${mode}-info"><strong>${escapeHtml(displayNameWithDelivery(displayName, record))}</strong><small>${time}</small></div><span class="rarity-label">${RARITIES[record.rarity].label}</span>${mode === "history" ? `<time class="history-time">${time}</time>` : ""}</div>`;
+  return `<div class="recent-item rarity-${record.rarity} ${rewardToneClass(record)}"><div class="recent-icon">${itemVisualMarkup(record)}</div><div class="recent-info"><strong>${escapeHtml(displayNameWithDelivery(displayName, record))}</strong><div class="record-meta"><time>${time}</time><span class="rarity-label">${RARITIES[record.rarity].label}</span></div></div></div>`;
 }
 
 function renderOdds() {
   const box = currentBox();
   const rewards = rewardTemplates(box);
-  const profile = simulationProfileFor(box);
   const usingCustomOdds = customOddsIsEnabled(box.id);
-  const vehicleReward = rewards.find((reward) => reward.poolKey === "vehicles");
-  const jackpotReward = rewards.find((reward) => reward.poolKey === "jackpot");
-  const vehicleDelivery = vehicleDeliverySummary(box, vehicleReward?.weight || 0, jackpotReward?.weight || 0, profile.id);
-  if (el.oddsEvidence) el.oddsEvidence.innerHTML = oddsEvidenceMarkup(box, profile, activeOddsTab, { vehicleDelivery });
-  if (el.oddsModelContent) el.oddsModelContent.hidden = activeOddsTab !== "model";
-  [...(el.oddsTabList?.querySelectorAll("[data-odds-tab]") || [])].forEach((button) => {
-    const isActive = button.dataset.oddsTab === activeOddsTab;
-    button.classList.toggle("active", isActive);
-    button.setAttribute("aria-selected", String(isActive));
-  });
-  if (el.oddsProfileName) el.oddsProfileName.textContent = usingCustomOdds ? "自定义概率" : profile.title;
-  if (el.oddsProfileMeta) {
-    const sampleText = profile.sampleSize > 0 ? `${nf.format(profile.sampleSize)} 箱${profile.kind === "complete-classified" ? "完整分类" : "结构化基线"}` : "本地模拟";
-    el.oddsProfileMeta.textContent = usingCustomOdds ? `基础模型：${profile.title} · ${sampleText}` : `${profile.sourceLabel} · ${sampleText}`;
-  }
-  if (el.oddsProfileConfidence) {
-    el.oddsProfileConfidence.textContent = usingCustomOdds ? "自定义" : profile.confidence;
-    el.oddsProfileConfidence.classList.toggle("is-custom", usingCustomOdds);
-  }
-  if (el.oddsModeNote) {
-    el.oddsModeNote.textContent = usingCustomOdds ? `当前使用自定义概率，基础模型为“${profile.title}”。` : `当前使用“${profile.title}”。`;
-    el.oddsModeNote.classList.toggle("odds-mode-custom", usingCustomOdds);
-  }
+  if (el.oddsCustomBadge) el.oddsCustomBadge.hidden = !usingCustomOdds;
+  el.oddsBoxName.textContent = box.name;
   const totals = { common: 0, rare: 0, epic: 0, legendary: 0 };
   rewards.forEach((reward) => { totals[reward.rarity] += reward.weight; });
-  $("#oddsSummary").innerHTML = Object.entries(RARITIES).map(([key, value]) => `<div class="odds-tier rarity-${key}"><span>${value.label}奖励</span><strong>${formatProbability(totals[key])}%</strong></div>`).join("");
-  $("#oddsTableBody").innerHTML = rewards.map((reward) => {
-    const items = reward.poolKey && reward.poolKey !== "jackpot" ? poolItems(box, reward.poolKey) : [];
-    const variantWeightTotal = reward.variants?.reduce((sum, variant) => sum + Math.max(0, Number(variant.weight) || 0), 0) || 0;
-    const detail = reward.poolKey === "jackpot"
-      ? `<div class="odds-fixed-note">高稀有大奖从载具总概率中单独展示，单项模型值 <strong>${formatProbability(reward.weight)}%</strong></div>`
-      : reward.poolKey === "vehicles"
-        ? `${vehicleDeliveryBreakdownMarkup(vehicleDelivery)}${items.length ? `<details class="pool-details"><summary>${POOL_LABELS[reward.poolKey] || "奖池明细"}（${items.length} 项）<small>每辆载具按官方交付规则标记</small></summary><div class="probability-item-list">${items.map((name) => oddsItemMarkup({ ...poolItemPresentation(box, reward.poolKey, name), probability: reward.weight / items.length })).join("")}</div></details>` : `<div class="odds-fixed-note">暂无可展示的载具图标</div>`}`
-      : reward.variants?.length
-        ? `<details class="pool-details"><summary>子奖励（${reward.variants.length} 项）<small>类别内按模型分配</small></summary><div class="probability-item-list">${reward.variants.map((variant) => {
-          const probability = variantWeightTotal > 0 ? reward.weight * Math.max(0, Number(variant.weight) || 0) / variantWeightTotal : 0;
-          const item = {
-            ...variant,
-            displayName: variant.name,
-            probability,
-            image: variant.image || (variant.boosterType ? undefined : variant.orderIcon || variant.wagerIcon),
-            fit: variant.boosterType ? undefined : "contain"
-          };
-          return oddsItemMarkup(item);
-        }).join("")}</div></details>`
-      : items.length
-        ? `<details class="pool-details"><summary>${POOL_LABELS[reward.poolKey] || "奖池明细"}（${items.length} 项）<small>官方奖池内均匀模拟</small></summary><div class="probability-item-list">${items.map((name) => oddsItemMarkup({ ...poolItemPresentation(box, reward.poolKey, name), probability: reward.weight / items.length })).join("")}</div></details>`
-        : `<div class="odds-fixed-note">固定奖励，单项概率 <strong>${formatProbability(reward.weight)}%</strong></div>`;
-    const rewardLabel = reward.poolKey === "vehicles"
-      ? "载具池（兑换券 / 入库分开）"
-      : reward.poolKey ? (POOL_LABELS[reward.poolKey] || reward.name) : reward.name;
-    const rewardMeta = reward.poolKey === "jackpot"
-      ? `高稀有大奖（模型估计值） · ${DELIVERY_FORM_LABELS[deliveryForm(box.id, "vehicle", box.jackpot)] || DELIVERY_FORM_LABELS.mixed}`
-      : reward.poolKey === "vehicles"
-        ? "从当前箱子的常规载具池抽取；交付结果按券 / 直接入库分别记录"
-        : reward.poolKey
-          ? reward.variants?.length
-            ? `类别内随机抽取 · ${reward.variants.length} 种子奖励`
-            : "从对应官方奖励池随机抽取"
-          : reward.variants?.length
-            ? `类别内随机抽取 · ${reward.variants.length} 种子奖励`
-            : "固定奖励项";
-    const share = Math.min(100, Math.max(0, Number(reward.weight) || 0));
-    const sourceLabel = usingCustomOdds ? "自定义" : profile.confidence;
-    return `<tr class="rarity-${reward.rarity}"><td><span class="table-reward"><span class="table-reward-art">${itemVisualMarkup(reward)}</span><span class="table-reward-copy"><strong>${escapeHtml(rewardLabel)}</strong><small>${escapeHtml(rewardMeta)}</small></span></span></td><td><span class="rarity-label">${RARITIES[reward.rarity].label}</span></td><td><div class="category-probability"><span>类别概率</span><strong>${formatProbability(reward.weight)}%</strong><small class="odds-source-tag">${sourceLabel}</small></div><div class="odds-share" aria-hidden="true"><span style="width:${share}%"></span></div><div class="odds-detail">${detail}</div></td></tr>`;
-  }).join("") + `<tr class="odds-source-row"><td colspan="3"><a href="${box.source}" target="_blank" rel="noreferrer">查看 ${box.name} 官方完整奖池清单</a></td></tr>`;
+  $("#oddsSummary").innerHTML = Object.entries(RARITIES).map(([key, value]) => `<div class="odds-tier rarity-${key}"><span>${value.label}</span><strong>${formatProbability(totals[key])}%</strong></div>`).join("");
+  renderPrizeRows($("#oddsTableBody"), box, rewards, { rarityUnderName: true });
+}
+
+function renderPrizeRows(body, box, rewards, { rarityUnderName = false } = {}) {
+  const pools = rewards.map(reward =>
+    reward.poolKey && reward.poolKey !== "jackpot" ? poolItems(box, reward.poolKey) : []
+  );
+  body.innerHTML = rewards.map((reward, index) => {
+    const count = pools[index].length || reward.variants?.length || 0;
+    const panelId = `${body.id}-pool-${index}`;
+    const name = POOL_LABELS[reward.poolKey] || reward.name;
+    const quantity = reward.quantity > 1 ? ` ×${reward.quantity}` : "";
+    const button = count ? `<button type="button" class="pool-toggle" data-pool="${index}" aria-controls="${panelId}" aria-expanded="false" aria-label="${escapeHtml(name)}，${count} 项">${count} 项<i data-icon="chevron-down"></i></button>` : "";
+    const rarity = `<span class="rarity-label">${RARITIES[reward.rarity].label}</span>`;
+    const panel = count ? `<tr class="pool-expanded" id="${panelId}" hidden><td colspan="${rarityUnderName ? 3 : 4}"><div class="probability-item-list"></div></td></tr>` : "";
+    return `<tr class="prize-row rarity-${reward.rarity}">
+      <td><span class="table-reward"><span class="table-reward-art">${itemVisualMarkup(reward)}</span><span class="table-reward-copy"><strong>${escapeHtml(name)}${quantity}</strong>${rarityUnderName ? rarity : ""}</span></span></td>
+      ${rarityUnderName ? "" : `<td>${rarity}</td>`}
+      <td class="prize-chance"><strong>${formatProbability(reward.weight)}%</strong></td>
+      <td class="prize-action">${button}</td>
+    </tr>${panel}`;
+  }).join("");
+
+  body.onclick = event => {
+    const button = event.target.closest(".pool-toggle");
+    if (!button || !body.contains(button)) return;
+    const index = Number(button.dataset.pool);
+    const reward = rewards[index];
+    const panel = document.getElementById(button.getAttribute("aria-controls"));
+    const expanding = panel.hidden;
+    const grid = panel.querySelector(".probability-item-list");
+    if (expanding && !grid.childElementCount) {
+      const items = pools[index];
+      const total = reward.variants?.reduce((sum, variant) => sum + Math.max(0, Number(variant.weight) || 0), 0) || 0;
+      const children = items.length ? items.map(value => ({
+        ...poolItemPresentation(box, reward.poolKey, value),
+        probability: reward.weight / items.length
+      })) : reward.variants.map(variant => ({
+        ...variant, fit: "contain", image: variant.image || variant.orderIcon || variant.wagerIcon,
+        probability: total ? reward.weight * Math.max(0, Number(variant.weight) || 0) / total : 0
+      }));
+      grid.innerHTML = children.map(item => oddsItemMarkup(item, reward.rarity)).join("");
+      refreshIcons();
+    }
+    panel.hidden = !expanding;
+    button.setAttribute("aria-expanded", String(expanding));
+  };
+}
+
+function renderContains() {
+  const box = currentBox();
+  $("#containsTitle").textContent = `${box.name} · 包含物品`;
+  renderPrizeRows($("#containsTableBody"), box, rewardTemplates(box));
+  refreshIcons();
 }
 
 function formatProbability(value) {
@@ -2360,9 +2789,13 @@ function sourceEvidenceMarkup(box) {
 
 function oddsEvidenceMarkup(box, profile, tab, context = {}) {
   if (tab === "samples") return sampleEvidenceMarkup(box);
-  if (tab === "delivery") return deliveryEvidenceMarkup(box);
-  if (tab === "sources") return sourceEvidenceMarkup(box);
+  if (tab === "delivery") return deliveryEvidenceMarkup(box) + vehicleDeliveryBreakdownMarkup(context.vehicleDelivery);
+  if (tab === "sources") return sourceEvidenceMarkup(box) + modelEvidenceMarkup(box, profile, context.vehicleDelivery);
   return modelEvidenceMarkup(box, profile, context.vehicleDelivery || null);
+}
+
+function presetProfileLabel(profile) {
+  return profile?.id === "empirical" ? "本箱预设概率" : "默认预设概率";
 }
 
 function renderCustomOddsEditor() {
@@ -2373,31 +2806,22 @@ function renderCustomOddsEditor() {
   const profiles = simulationProfilesFor(box);
   const selectedProfile = simulationProfileFor(box, selectedProfileId);
   if (el.simulationProfileSelect) {
-    el.simulationProfileSelect.innerHTML = profiles.map((profile) => `<option value="${escapeHtml(profile.id)}">${escapeHtml(profile.title)} · ${escapeHtml(profile.confidence)}</option>`).join("");
+    el.simulationProfileSelect.innerHTML = profiles.map((profile) => `<option value="${escapeHtml(profile.id)}">${escapeHtml(presetProfileLabel(profile))}</option>`).join("");
     el.simulationProfileSelect.value = selectedProfile.id;
   }
   if (el.simulationProfileHint) {
-    const sampleText = selectedProfile.sampleSize > 0 ? `${nf.format(selectedProfile.sampleSize)} 箱` : "本地模型";
-    el.simulationProfileHint.textContent = `${selectedProfile.sourceLabel} · ${sampleText}。${selectedProfile.note || ""}`;
+    el.simulationProfileHint.textContent = "";
+    el.simulationProfileHint.hidden = true;
   }
   const defaults = rewardTemplates(box, { useCustom: false, profileId: selectedProfile.id });
   const rows = defaults.map((reward) => {
     const savedValue = Number(saved.weights[reward.id]);
     const value = Number.isFinite(savedValue) && savedValue >= 0 ? savedValue : reward.weight;
-    const detail = reward.poolKey === "vehicles"
-      ? "从当前箱子的载具池随机抽取"
-      : reward.poolKey === "jackpot"
-        ? "当前箱子的独立大奖"
-        : reward.variants?.length
-          ? `${reward.variants.length} 种子奖励，类别内保持原比例`
-          : reward.poolKey
-            ? "从对应官方奖励池随机抽取"
-            : "固定奖励项";
     const label = reward.poolKey ? (POOL_LABELS[reward.poolKey] || reward.name) : reward.name;
     return `<div class="custom-odds-row rarity-${reward.rarity}">
       <div class="custom-odds-art">${itemVisualMarkup(reward)}</div>
-      <div class="custom-odds-copy"><strong>${escapeHtml(label)}</strong><small>默认 ${formatProbability(reward.weight)}% · ${escapeHtml(detail)}</small></div>
-      <label class="custom-odds-input"><input type="number" min="0" max="100" step="0.01" inputmode="decimal" data-odds-id="${escapeHtml(reward.id)}" value="${formatProbabilityInput(value)}" aria-label="${escapeHtml(label)} 爆率"><span>%</span></label>
+      <div class="custom-odds-copy"><strong>${escapeHtml(label)}</strong><small>默认 ${formatProbability(reward.weight)}%</small></div>
+      <label class="custom-odds-input"><input type="number" min="0" max="100" step="0.0001" inputmode="decimal" data-odds-id="${escapeHtml(reward.id)}" value="${formatProbabilityInput(value)}" aria-label="${escapeHtml(label)} 爆率"><span>%</span></label>
     </div>`;
   }).join("");
   el.customOddsGrid.innerHTML = rows;
@@ -2418,7 +2842,7 @@ function updateCustomOddsTotal() {
   el.customOddsTotal.parentElement?.classList.toggle("is-invalid", !valid);
   if (el.customOddsModeLabel) {
     const profile = simulationProfileFor(currentBox(), customOddsDraftProfileId || customOddsState(currentBox().id).profileId);
-    el.customOddsModeLabel.textContent = el.customOddsEnabled?.checked ? `当前使用自定义概率 · 基础：${profile.title}` : `当前使用：${profile.title}`;
+    el.customOddsModeLabel.textContent = el.customOddsEnabled?.checked ? `已启用自定义爆率（不计入排行榜）· 基础：${presetProfileLabel(profile)}` : `当前使用：${presetProfileLabel(profile)}`;
     el.customOddsModeLabel.classList.toggle("odds-mode-custom", Boolean(el.customOddsEnabled?.checked));
   }
   if (el.saveCustomOddsButton) el.saveCustomOddsButton.disabled = !valid;
@@ -2450,9 +2874,14 @@ function saveCustomOdds() {
     updatedAt: Date.now()
   };
   persistCustomOddsSettings();
+  warehouseSeason = null;
+  resetOpeningStage();
+  restoreOpeningStage();
+  renderDashboard();
+  renderHistory();
   renderCustomOddsEditor();
   renderOdds();
-  showToast(enabled ? "自定义爆率已启用" : "爆率已保存，当前使用默认概率");
+  showToast(enabled ? "自定义爆率已启用（独立统计与库存，不计入排行榜）" : "爆率已保存，当前使用默认概率");
 }
 
 function resetCustomOdds() {
@@ -2460,29 +2889,48 @@ function resetCustomOdds() {
   delete customOddsSettings[box.id];
   customOddsDraftProfileId = simulationProfileFor(box).id;
   persistCustomOddsSettings();
+  warehouseSeason = null;
+  resetOpeningStage();
+  restoreOpeningStage();
+  renderDashboard();
+  renderHistory();
   renderCustomOddsEditor();
   renderOdds();
   showToast("已恢复默认爆率");
 }
 
-function mobileViewport() { return window.matchMedia("(max-width: 720px)").matches; }
+function mobileViewport() { return window.matchMedia("(max-width: 1099px)").matches; }
 function updateMobileOverlayState() {
   const caseOpen = document.body.classList.contains("case-panel-open");
   const moreOpen = document.body.classList.contains("mobile-more-open");
   el.caseToggle?.setAttribute("aria-expanded", String(caseOpen));
+  $("#chooseBoxButton").setAttribute("aria-expanded", String(caseOpen));
   el.mobileMoreButton?.setAttribute("aria-expanded", String(moreOpen));
   el.mobileMorePanel?.setAttribute("aria-hidden", String(!moreOpen));
   if (mobileViewport() && (caseOpen || moreOpen)) document.body.style.overflow = "hidden";
   else if (!$(".modal:not([hidden])")) document.body.style.overflow = "";
 }
 function closeMobileOverlays() {
+  const hadCasePicker = document.body.classList.contains("case-panel-open");
   document.body.classList.remove("case-panel-open", "mobile-more-open");
+  const picker = $(".case-panel");
+  picker.removeAttribute("role"); picker.removeAttribute("aria-modal");
   updateMobileOverlayState();
+  if (hadCasePicker && mobileViewport()) $("#chooseBoxButton").focus();
 }
 function toggleCasePicker() {
+  if (!mobileViewport()) return;
   const next = !document.body.classList.contains("case-panel-open");
   document.body.classList.toggle("case-panel-open", next);
   document.body.classList.remove("mobile-more-open");
+  if (next) {
+    $(".case-panel").setAttribute("role", "dialog");
+    $(".case-panel").setAttribute("aria-modal", "true");
+    requestAnimationFrame(() => { scrollActiveBoxIntoView(); $("#boxSearch").focus(); });
+  } else {
+    $(".case-panel").removeAttribute("role"); $(".case-panel").removeAttribute("aria-modal");
+    $("#chooseBoxButton").focus();
+  }
   updateMobileOverlayState();
 }
 function toggleMobileMore() {
@@ -2491,32 +2939,46 @@ function toggleMobileMore() {
   document.body.classList.remove("case-panel-open");
   updateMobileOverlayState();
 }
-function openModal(id) { closeMobileOverlays(); const modal = document.getElementById(id); modal.hidden = false; document.body.style.overflow = "hidden"; requestAnimationFrame(() => modal.querySelector("button")?.focus()); }
-function closeModal(id) { const modal = document.getElementById(id); modal.hidden = true; updateMobileOverlayState(); }
+function openModal(id) { closeMobileOverlays(); window.LotteryUI.openDialog(id); }
+function closeModal(id) { window.LotteryUI.closeDialog(id); updateMobileOverlayState(); }
 
 function showToast(message, type = "success") {
   const icon = type === "error" ? "circle-alert" : type === "warning" ? "triangle-alert" : type === "info" ? "info" : "circle-check";
-  const toast = document.createElement("div"); toast.className = `toast ${type}`; toast.innerHTML = `<i data-lucide="${icon}"></i><span>${escapeHtml(message)}</span>`; el.toastRegion.appendChild(toast); refreshIcons(); setTimeout(() => toast.remove(), 3200);
+  const toast = document.createElement("div"); toast.className = `toast ${type}`; toast.innerHTML = `<i data-icon="${icon}"></i><span>${escapeHtml(message)}</span>`; el.toastRegion.appendChild(toast); refreshIcons(); setTimeout(() => toast.remove(), 3200);
+}
+
+function requirePlayer() {
+  if (window.LotteryCloud.canPlay()) return true;
+  window.LotteryCloud.promptLogin();
+  return false;
 }
 
 function openBalanceEditor() {
-  el.balanceInput.value = String(state.balance);
+  if (!requirePlayer()) return;
+  el.balanceInput.value = String(displayState().balance);
   openModal("balanceModal");
   window.setTimeout(() => { el.balanceInput.focus(); el.balanceInput.select(); }, 0);
 }
 
 function saveBalance() {
+  if (!requirePlayer()) return;
   const value = Number(el.balanceInput.value);
   if (!Number.isFinite(value) || value < 0 || value > 999_999_999_999) {
     showToast("请输入 0 到 999,999,999,999 之间的银狮数量", "error");
     el.balanceInput.focus();
     return;
   }
-  state.balance = Math.floor(value);
-  saveState(); renderDashboard(); closeModal("balanceModal"); showToast(`银狮已设置为 ${nf.format(state.balance)}`);
+  const nextBalance = Math.floor(value);
+  if (isCustomSandboxMode()) {
+    saveCustomSandbox({ ...loadCustomSandbox(), balance: nextBalance });
+  } else {
+    state.balance = nextBalance;
+    saveState();
+  }
+  renderDashboard(); closeModal("balanceModal"); showToast(`银狮已设置为 ${nf.format(nextBalance)}`);
 }
 
-function updateSoundButton() { el.sound.innerHTML = `<i data-lucide="${state.sound ? "volume-2" : "volume-x"}"></i>`; el.sound.title = state.sound ? "关闭音效" : "开启音效"; el.sound.setAttribute("aria-label", el.sound.title); refreshIcons(); }
+function updateSoundButton() { el.sound.innerHTML = `<i data-icon="${state.sound ? "volume-2" : "volume-x"}"></i>`; el.sound.title = state.sound ? "关闭音效" : "开启音效"; el.sound.setAttribute("aria-label", el.sound.title); refreshIcons(); }
 
 function ensureAudio() { if (!state.sound) return null; audioContext ??= new (AudioContext || webkitAudioContext)(); if (audioContext.state === "suspended") audioContext.resume(); return audioContext; }
 function playTone(kind) {
@@ -2526,7 +2988,7 @@ function playTone(kind) {
 }
 
 function escapeHtml(value) { return String(value).replace(/[&<>'"]/g, (c) => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", "'":"&#39;", '"':"&quot;" })[c]); }
-function refreshIcons() { window.lucide?.createIcons({ attrs: { "stroke-width": 1.8 } }); }
+function refreshIcons() { window.LotteryIcons?.refresh(); }
 
 el.tabs.addEventListener("click", (event) => { const button = event.target.closest("[data-box]"); if (button) { selectBox(button.dataset.box); closeMobileOverlays(); } });
 el.caseToggle.addEventListener("click", toggleCasePicker);
@@ -2544,17 +3006,33 @@ el.mobileMorePanel.addEventListener("click", (event) => {
   if (action === "sound") el.sound.click();
   if (action === "reset") $("#resetButton").click();
 });
-el.openOne.addEventListener("click", () => startOpening(1)); el.openTen.addEventListener("click", () => startOpening(selectedDrawCount()));
+el.openTen.addEventListener("click", () => startOpening(selectedDrawCount()));
 el.drawCount.addEventListener("input", () => { updateDrawCountUI(); setButtonsDisabled(isOpening); });
-el.drawCountMinus.addEventListener("click", () => { el.drawCount.value = String(Math.max(1, selectedDrawCount() - 1)); updateDrawCountUI(); setButtonsDisabled(isOpening); });
-el.drawCountPlus.addEventListener("click", () => { el.drawCount.value = String(Math.min(10, selectedDrawCount() + 1)); updateDrawCountUI(); setButtonsDisabled(isOpening); });
   el.stageSkipButton.addEventListener("click", () => skipOpening?.()); $("#oddsButton").addEventListener("click", () => { renderOdds(); openModal("oddsModal"); });
-  el.stageOddsButton.addEventListener("click", () => { renderOdds(); openModal("oddsModal"); });
+  el.stageOddsButton.addEventListener("click", () => { renderContains(); openModal("containsModal"); });
   el.customOddsButton?.addEventListener("click", openCustomOdds);
-$("#historyButton").addEventListener("click", () => { renderHistory(); openModal("historyModal"); }); $("#resetButton").addEventListener("click", () => openModal("resetModal"));
+$("#historyButton").addEventListener("click", () => { renderHistory(); openModal("historyModal"); }); $("#resetButton").addEventListener("click", () => { if (requirePlayer()) openModal("resetModal"); });
 el.warehouseTopButton.addEventListener("click", () => { renderHistory(); openModal("historyModal"); });
 el.savesButton.addEventListener("click", () => { renderSaveSlots(); openModal("savesModal"); });
-el.leaderboardButton.addEventListener("click", openLeaderboard);
+el.leaderboardButton.addEventListener("click", () => openLeaderboard());
+$("#navLeaderboardButton")?.addEventListener("click", () => openLeaderboard());
+el.leaderboardSeasonTabs?.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-lb-season]");
+  if (!button) return;
+  const season = Number(button.dataset.lbSeason);
+  if (!Number.isSafeInteger(season)) return;
+  openLeaderboard(season);
+});
+el.warehouseSeasonTabs?.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-wh-season]");
+  if (!button) return;
+  const raw = button.dataset.whSeason;
+  const nextTab = raw === "custom" ? "custom" : Number(raw);
+  if (nextTab !== "custom" && !Number.isSafeInteger(nextTab)) return;
+  if (nextTab === warehouseSeason) return;
+  warehouseSeason = nextTab;
+  renderHistory();
+});
 el.saveSlots.addEventListener("click", (event) => {
   const renameConfirm = event.target.closest("[data-save-rename-confirm]");
   if (renameConfirm) { confirmRenameSave(renameConfirm.dataset.saveRenameConfirm); return; }
@@ -2575,6 +3053,12 @@ el.saveSlots.addEventListener("keydown", (event) => {
   }
 });
 el.createSaveButton.addEventListener("click", createSave);
+$("#confirmImportCollectionButton").addEventListener("click", () => {
+  if (!pendingImportCollection || isOpening) return;
+  if (window.LotteryCloud.isOnline() && !window.LotteryCloud.canPlay()) return;
+  window.LotteryCloud.replaceCollection(pendingImportCollection);
+  pendingImportCollection = null; closeModal("importCollectionModal"); showToast("备份已恢复");
+});
 $("#importSaveButton")?.addEventListener("click", () => $("#importSaveFile")?.click());
 $("#importSaveFile")?.addEventListener("change", (event) => {
   const file = event.target.files?.[0];
@@ -2592,6 +3076,14 @@ $("#importSaveFile")?.addEventListener("change", (event) => {
   });
   el.saveCustomOddsButton?.addEventListener("click", saveCustomOdds);
   el.resetCustomOddsButton?.addEventListener("click", resetCustomOdds);
+el.oddsTabList?.addEventListener("keydown", event => {
+  const buttons = [...el.oddsTabList.querySelectorAll('[data-odds-tab]')];
+  const index = buttons.indexOf(document.activeElement);
+  if (index < 0 || !['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) return;
+  event.preventDefault();
+  const next = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1 : (index + (event.key === 'ArrowRight' ? 1 : -1) + buttons.length) % buttons.length;
+  activeOddsTab = buttons[next].dataset.oddsTab; renderOdds(); buttons[next].focus();
+});
 el.oddsTabList?.addEventListener("click", (event) => {
   const button = event.target.closest("[data-odds-tab]");
   if (!button) return;
@@ -2610,13 +3102,80 @@ $("#warehouseFilters").addEventListener("click", (event) => {
   $$("#warehouseFilters button").forEach((item) => item.classList.toggle("active", item === button));
   renderHistory();
 });
+el.warehouseDeliveryFilter?.addEventListener("change", (event) => {
+  warehouseDeliveryFilter = event.target.value || "all";
+  renderHistory();
+});
+el.warehouseSort?.addEventListener("change", (event) => {
+  warehouseSort = event.target.value || "default";
+  renderHistory();
+});
+el.warehouseSearch?.addEventListener("input", (event) => {
+  warehouseSearchQuery = event.target.value || "";
+  renderHistory();
+});
 el.sound.addEventListener("click", () => { state.sound = !state.sound; saveState(); updateSoundButton(); if (state.sound) playTone("success"); });
-$("#confirmResetButton").addEventListener("click", () => { state = initialState(); saveState(); closeModal("resetModal"); if (isOpening) resetOpeningStage(); renderSelectedBox(); renderDashboard(); showToast("进度已重置"); });
+$("#confirmResetButton").addEventListener("click", () => { if (!requirePlayer()) return; const customMode = isCustomSandboxMode(); if (customMode) saveCustomSandbox(initialCustomSandbox()); else { state = initialState(); saveState(); } closeModal("resetModal"); resetOpeningStage(); restoreOpeningStage(); renderDashboard(); renderHistory(); showToast(customMode ? "自定义爆率统计与仓库已重置" : "进度已重置"); });
 document.addEventListener("click", (event) => { const closer = event.target.closest("[data-close]"); if (closer) closeModal(closer.dataset.close); });
-document.addEventListener("keydown", (event) => { if (event.key === "Escape") { const modal = $(".modal:not([hidden])"); if (modal) closeModal(modal.id); else if (document.body.classList.contains("case-panel-open") || document.body.classList.contains("mobile-more-open")) closeMobileOverlays(); else if (isOpening) skipOpening?.(); } });
+document.addEventListener("keydown", (event) => { if (event.key === "Escape" && !event.defaultPrevented) { const modal = $(".modal:not([hidden])"); if (modal) closeModal(modal.id); else if (document.body.classList.contains("case-panel-open") || document.body.classList.contains("mobile-more-open")) closeMobileOverlays(); else if (isOpening) skipOpening?.(); } });
 window.addEventListener("resize", () => { if (!mobileViewport()) closeMobileOverlays(); });
 
-renderSelectedBox(); renderDashboard(); renderSaveSlots(); refreshIcons(); updateMobileOverlayState();
+document.addEventListener('lottery:view', (event) => {
+  if (event.detail === 'warehouse') renderHistory();
+  if (event.detail === 'saves') renderSaveSlots();
+  if (event.detail === 'odds') renderOdds();
+  if (event.detail === 'leaderboard') openLeaderboard();
+});
+// Legacy reward normalization uses the catalogue indices declared above.
+state = loadState();
+restoreOpeningStage(); renderDashboard(); renderSaveSlots(); refreshIcons(); updateMobileOverlayState();
+window.LotteryUI.init();
+window.LotteryCloud.init({
+  storageAvailable: () => persistentStorage.available,
+  createInitialCollection: () => newSaveCollection(initialState()),
+  onSeasonMeta: () => { renderSeasonNavBadge(); },
+  onSeasonChange: () => {
+    saveCollectionCache = null;
+    customSandboxCache = null;
+    sealedWarehouseCache.clear();
+    warehouseSeason = null;
+    leaderboardSeason = null;
+    state = loadState();
+    warehouseFilter = "all";
+    resetOpeningStage();
+    restoreOpeningStage();
+    renderSeasonNavBadge();
+    renderDashboard();
+    renderSaveSlots();
+    renderHistory();
+  },
+  getCollection: () => structuredClone(loadSaveCollection()),
+  getScopedCollection: () => parseStoredCollection(persistentStorage.getItem(saveStorageKey(CONFIG.savesStorageKey))),
+  setCollection: (collection) => {
+    saveCollectionCache = structuredClone(collection);
+    customSandboxCache = null;
+    persistentStorage.setItem(saveStorageKey(CONFIG.savesStorageKey), JSON.stringify(saveCollectionCache));
+    persistentStorage.setItem(saveStorageKey(CONFIG.activeSaveStorageKey), saveCollectionCache.activeId);
+    state = loadState(); warehouseFilter = 'all'; resetOpeningStage();
+    restoreOpeningStage(); renderSeasonNavBadge(); renderDashboard(); renderSaveSlots(); renderHistory();
+  },
+  getProfile: () => {
+    const slots = Object.values(loadSaveCollection().slots);
+    const stats = slots.reduce((sum, slot) => {
+      const ranked = slotRankedStats(slot);
+      return { opened: sum.opened + ranked.opened, spent: sum.spent + ranked.spent, epic: sum.epic + ranked.epic };
+    }, { opened: 0, spent: 0, epic: 0 });
+    return {
+      ...stats,
+      customOddsEnabled: hasAnyCustomOddsEnabled(),
+      profile: { inventory: compactInventory(slots.flatMap(slot => slot.state.inventory || [])) }
+    };
+  },
+  updateAvailability: () => setButtonsDisabled(isOpening),
+  renderAdminEntry,
+  renderLeaderboard: (payload) => { renderLeaderboardSeasonControls(payload); renderLeaderboardList(el.shipmentLeaderboard, payload.shipped || [], 'shipment'); renderLeaderboardList(el.rateLeaderboard, payload.rate || [], 'rate'); },
+  toast: showToast
+});
 
 // PWA：本地 service worker 提供离线缓存与可安装能力（file:// 或非安全上下文跳过）
 if ("serviceWorker" in navigator && window.isSecureContext && /^https?:$/.test(location.protocol)) {

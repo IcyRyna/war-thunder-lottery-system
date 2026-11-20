@@ -1,7 +1,7 @@
 /* 银狮补给站 service worker：版本由 scripts/stamp-version.mjs 自动维护。 */
 "use strict";
 
-const CACHE_VERSION = "20260914-22";
+const CACHE_VERSION = "20261120-1";
 const CACHE_NAME = `silver-box-${CACHE_VERSION}`;
 
 /* PRECACHE-BEGIN（由 stamp-version.mjs 依据 index.html 自动重写） */
@@ -9,23 +9,31 @@ const PRECACHE = [
   "./",
   "./index.html",
   "./manifest.json",
-  "./styles.css?v=20260914-22",
-  "./mobile-overrides.css?v=20260914-22",
-  "./assets/lucide.min.js?v=20260914-22",
-  "./pools.js?v=20260914-22",
-  "./seasonal-pools.js?v=20260914-22",
-  "./vehicle-images.js?v=20260914-22",
-  "./profile-images.js?v=20260914-22",
-  "./collectible-images.js?v=20260914-22",
-  "./collectible-local-presentations.js?v=20260914-22",
-  "./official-reward-names.js?v=20260914-22",
-  "./delivery-rules.js?v=20260914-22",
-  "./reward-media-verified.js?v=20260914-22",
-  "./reward-catalog.js?v=20260914-22",
-  "./sample-statistics.js?v=20260914-22",
-  "./probability-profiles.js?v=20260914-22",
-  "./reward-runtime-policy.js?v=20260914-22",
-  "./app.js?v=20260914-22",
+  "./assets/fonts/noto-sans-sc-ui.woff2",
+  "./theme.css?v=20261120-1",
+  "./styles.css?v=20261120-1",
+  "./mobile-overrides.css?v=20261120-1",
+  "./reward-thumbnails.js?v=20261120-1",
+  "./reward-art.js?v=20261120-1",
+  "./icons.js?v=20261120-1",
+  "./pools.js?v=20261120-1",
+  "./seasonal-pools.js?v=20261120-1",
+  "./vehicle-stage-labels.js?v=20261120-1",
+  "./vehicle-images.js?v=20261120-1",
+  "./profile-images.js?v=20261120-1",
+  "./collectible-images.js?v=20261120-1",
+  "./collectible-local-presentations.js?v=20261120-1",
+  "./official-reward-names.js?v=20261120-1",
+  "./delivery-rules.js?v=20261120-1",
+  "./reward-media-verified.js?v=20261120-1",
+  "./reward-catalog.js?v=20261120-1",
+  "./sample-statistics.js?v=20261120-1",
+  "./probability-profiles.js?v=20261120-1",
+  "./reward-runtime-policy.js?v=20261120-1",
+  "./ui.js?v=20261120-1",
+  "./client-sync.js?v=20261120-1",
+  "./opening-transaction.js?v=20261120-1",
+  "./app.js?v=20261120-1",
   "./assets/war-thunder-logo.svg",
   "./assets/app-icon-192.png",
   "./assets/app-icon-512.png",
@@ -44,7 +52,7 @@ self.addEventListener("install", (event) => {
 self.addEventListener("activate", (event) => {
   event.waitUntil((async () => {
     const names = await caches.keys();
-    await Promise.all(names.filter((name) => name !== CACHE_NAME).map((name) => caches.delete(name)));
+    await Promise.all(names.filter((name) => name.startsWith("silver-box-") && name !== CACHE_NAME).map((name) => caches.delete(name)));
     await self.clients.claim();
   })());
 });
@@ -55,14 +63,17 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith("/api/")) return; // API 永远走网络，不缓存
+  if (/^\/admin(?:\.html|\.js|\.css)?(?:\/|$)/.test(url.pathname)) return;
+  if (url.pathname === "/service-status.js") return;
 
   if (request.mode === "navigate") {
+    if (!["/", "/index.html"].includes(url.pathname)) return;
     // 页面导航：网络优先，离线回退到缓存的首页
     event.respondWith((async () => {
       try {
         const fresh = await fetch(request);
         const cache = await caches.open(CACHE_NAME);
-        cache.put("./index.html", fresh.clone());
+        if (fresh.ok && fresh.headers.get("x-silver-box-service") !== "disabled" && fresh.headers.get("content-type")?.includes("text/html")) await cache.put("./index.html", fresh.clone());
         return fresh;
       } catch {
         const cache = await caches.open(CACHE_NAME);
@@ -76,6 +87,7 @@ self.addEventListener("fetch", (event) => {
   event.respondWith((async () => {
     const cache = await caches.open(CACHE_NAME);
     const cached = await cache.match(request, { ignoreSearch: false });
+    if (cached && (url.searchParams.has("v") || url.pathname.startsWith("/assets/thumbnails/"))) return cached;
     const network = fetch(request).then((response) => {
       if (response && response.ok) cache.put(request, response.clone());
       return response;

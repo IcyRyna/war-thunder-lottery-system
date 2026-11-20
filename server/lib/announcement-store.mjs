@@ -2,6 +2,7 @@ import path from "node:path";
 import { readJson, writeJsonAtomic } from "./atomic-json.mjs";
 
 const EMPTY = Object.freeze({ id: "", title: "", message: "", published: false, updatedAt: 0 });
+const PUBLIC_CACHE_MS = 5000;
 
 function cleanText(value, maximum) {
   return String(value ?? "").replace(/\r\n?/g, "\n").trim().slice(0, maximum);
@@ -11,6 +12,7 @@ export class AnnouncementStore {
   constructor(dataDir) {
     this.file = path.join(dataDir, "announcement.json");
     this.pending = Promise.resolve();
+    this.publicCache = null;
   }
 
   async exclusively(operation) {
@@ -33,8 +35,18 @@ export class AnnouncementStore {
   }
 
   async current() {
-    const value = await this.read();
-    return value.published && value.message ? value : { ...EMPTY };
+    const now = performance.now();
+    if (!this.publicCache || now >= this.publicCache.expiresAt) {
+      const value = this.read().then((item) => item.published && item.message ? item : EMPTY);
+      this.publicCache = { value, expiresAt: now + PUBLIC_CACHE_MS };
+    }
+    const cache = this.publicCache;
+    try {
+      return { ...await cache.value };
+    } catch (error) {
+      if (this.publicCache === cache) this.publicCache = null;
+      throw error;
+    }
   }
 
   async update(payload, now = Date.now()) {
@@ -44,6 +56,7 @@ export class AnnouncementStore {
       const published = Boolean(payload?.published) && Boolean(message);
       const next = { id: `${now}-${Math.random().toString(36).slice(2, 8)}`, title, message, published, updatedAt: now };
       await writeJsonAtomic(this.file, next);
+      this.publicCache = null;
       return next;
     });
   }

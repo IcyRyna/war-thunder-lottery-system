@@ -6,7 +6,7 @@
 //   node scripts/stamp-version.mjs --set 20260914-28   # 强制指定版本
 //   node scripts/stamp-version.mjs --check    # 只检查，不写入（有变化退出码 1）
 
-import { readFileSync, writeFileSync, existsSync, readdirSync, statSync } from "node:fs";
+import { readFileSync, writeFileSync, existsSync } from "node:fs";
 import { createHash } from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -14,6 +14,7 @@ import { fileURLToPath } from "node:url";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const PUBLIC = path.join(ROOT, "public");
 const INDEX = path.join(PUBLIC, "index.html");
+const ADMIN = path.join(PUBLIC, "admin.html");
 const STATE_FILE = path.join(ROOT, "scripts", ".version-stamp.json");
 const SW_FILE = path.join(PUBLIC, "sw.js");
 
@@ -21,19 +22,6 @@ const args = process.argv.slice(2);
 const setFlag = args.includes("--set") ? args[args.indexOf("--set") + 1] : null;
 const checkOnly = args.includes("--check");
 const VERSION_RE = /^\d{8}-\d+$/;
-
-function listPublicFiles(dir, out = []) {
-  for (const name of readdirSync(dir)) {
-    const full = path.join(dir, name);
-    if (statSync(full).isDirectory()) {
-      if (name === "assets" && false) continue; // assets 里的图标不参与版本号
-      listPublicFiles(full, out);
-    } else if (/\.(js|css|json|svg|png|jpg|webp|ttf)$/i.test(name)) {
-      out.push(full);
-    }
-  }
-  return out;
-}
 
 function sha256(file) {
   return createHash("sha256").update(readFileSync(file)).digest("hex");
@@ -63,12 +51,13 @@ while ((match = refRe.exec(html)) !== null) {
 //    （index.html 与 sw.js 是盖章产物，不参与指纹，否则会自激循环）
 const watched = new Set();
 for (const rel of referenced) {
-  if (/\.(js|css)$/i.test(rel)) watched.add(path.join(PUBLIC, rel));
+  if (/\.(js|css|woff2)$/i.test(rel)) watched.add(path.join(PUBLIC, rel));
 }
-for (const extra of ["manifest.json", "mobile-overrides.css", "assets/app-icon-192.png", "assets/app-icon-512.png", "assets/app-icon-maskable-512.png", "assets/app-icon-180.png"]) {
+for (const extra of ["manifest.json", "mobile-overrides.css", "assets/fonts/noto-sans-sc-ui.woff2", "assets/app-icon-192.png", "assets/app-icon-512.png", "assets/app-icon-maskable-512.png", "assets/app-icon-180.png"]) {
   const full = path.join(PUBLIC, extra);
   if (existsSync(full)) watched.add(full);
 }
+for (const file of ["admin.js", "admin.css", "theme.css", "icons.js", "maintenance.html", "service-status.js"]) watched.add(path.join(PUBLIC, file));
 for (const file of watched) {
   if (!existsSync(file)) {
     console.error(`[stamp] 引用的文件不存在: ${path.relative(ROOT, file)}`);
@@ -80,6 +69,9 @@ for (const file of watched) {
 const hashes = {};
 for (const file of [...watched].sort()) {
   hashes[path.relative(PUBLIC, file).replace(/\\/g, "/")] = sha256(file);
+}
+for (const file of [INDEX, ADMIN]) {
+  hashes[path.basename(file)] = createHash("sha256").update(readFileSync(file, "utf8").replace(/\?v=[^"\s]+/g, "?v=VERSION")).digest("hex");
 }
 
 let state = null;
@@ -125,6 +117,10 @@ if (!checkOnly) {
     return `${attr}="${target}.${ext}?v=${version}"`;
   });
   writeFileSync(INDEX, out);
+  writeFileSync(path.join(ROOT, "RELEASE_ID"), `silver-box-${version}\n`);
+  let admin = readFileSync(ADMIN, "utf8");
+  admin = admin.replace(/(src|href)="([^"#:]+?)\?v=[^"]*"/g, (full, attr, target) => `${attr}="${target}?v=${version}"`);
+  writeFileSync(ADMIN, admin);
 
   // 5. 同步 service worker 的缓存版本与 PRECACHE 清单
   if (existsSync(SW_FILE)) {
@@ -137,6 +133,7 @@ if (!checkOnly) {
       '  "./"',
       '  "./index.html"',
       '  "./manifest.json"',
+      '  "./assets/fonts/noto-sans-sc-ui.woff2"',
       ...versionedRefs,
       '  "./assets/war-thunder-logo.svg"',
       '  "./assets/app-icon-192.png"',
@@ -144,7 +141,7 @@ if (!checkOnly) {
       '  "./assets/app-icon-maskable-512.png"'
     ].join(",\n");
     sw = sw.replace(
-      /\/\* PRECACHE-BEGIN[\s\S]*?\/\* PRECACHE-END \*\/\n/,
+      /\/\* PRECACHE-BEGIN[\s\S]*?\/\* PRECACHE-END \*\/\r?\n/,
       `/* PRECACHE-BEGIN（由 stamp-version.mjs 依据 index.html 自动重写） */\nconst PRECACHE = [\n${precacheList}\n];\n/* PRECACHE-END */\n`
     );
     writeFileSync(SW_FILE, sw);

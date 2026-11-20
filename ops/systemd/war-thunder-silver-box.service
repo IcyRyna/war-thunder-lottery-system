@@ -1,0 +1,28 @@
+[Unit]
+Description=War Thunder Silver Box lottery service
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/抽奖小助手/current
+EnvironmentFile=-/opt/抽奖小助手/shared/.env
+Environment=NODE_ENV=production
+Environment=LOTTERY_SURFACE=desktop
+Environment=NODE_OPTIONS=--max-old-space-size=512
+ExecStart=/usr/bin/node server/server.mjs
+Restart=always
+RestartSec=5
+TimeoutStopSec=10
+MemoryHigh=700M
+MemoryMax=900M
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ReadWritePaths=/opt/抽奖小助手/shared
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

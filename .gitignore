@@ -2,3 +2,14 @@
 local-server.log
 local-server-error.log
 .zcode/
+.video_agent/
+.serena/cache/
+backups/
+*.log
+*.tmp
+__pycache__/
+*.pyc
+shared/data/
+shared/.env
+.env
+.env.local

@@ -6,10 +6,10 @@
 
 需要 Node.js 22.13 或更高版本，无 npm 第三方依赖。
 
-- 本地模式：`npm start`，访问 `http://127.0.0.1:3001`。抽奖、五个存档和自定义爆率保存在浏览器。
-- 联网模式：`npm run start:online`，使用账号、云存档、站内排行榜和 `/admin` 管理后台。数据目录由 `SHARED_DATA_DIR` 指定，默认 `shared/data`。
-- `env.example` 是配置样例。生产由 systemd 的 EnvironmentFile 加载；本地测试可用 `node --env-file=env.example server/server.mjs`，先把示例中的数据目录改为本机目录。
-- 管理员配置：`npm run admin:credentials`，将输出的盐和摘要写入服务器环境文件。密码不写入源码。
+- 本地模式：`npm start`（或 `node 核心源码/scripts/start-local.mjs`），访问 `http://127.0.0.1:3001`。抽奖、五个存档和自定义爆率保存在浏览器。
+- 联网模式：`npm run start:online`（或 `node 核心源码/server/server.mjs`），使用账号、云存档、站内排行榜和 `/admin` 管理后台。数据目录由 `SHARED_DATA_DIR` 指定，默认 `shared/data`。
+- `核心源码/env.example` 是配置样例。生产由 systemd 的 EnvironmentFile 加载；本地测试可用 `node --env-file=核心源码/env.example 核心源码/server/server.mjs`，先把示例中的数据目录改为 `本地数据/运行数据/`。
+- 管理员配置：`npm run admin:credentials`（或 `node 核心源码/scripts/admin-credentials.mjs`），将输出的盐和摘要写入服务器环境文件。密码不写入源码。
 
 ## 界面与同步
 
@@ -19,7 +19,7 @@
 
 接口：`GET /api/saves` 返回 `{ collection, revision }`，`PUT /api/saves` 接收 `{ collection, expectedRevision }`；冲突返回 409，缺版本返回 428。新增 `POST /api/admin/logout`。错误统一返回 `{ error, code }`。
 
-运行 `npm test` 验证概率、交付、会话、云存档、迁移与限流。发布前执行 `npm run version:stamp`；`npm run release:pack` 生成不包含账户数据或密钥的发布包。部署与回滚见 [ops/README.md](ops/README.md)。
+运行 `npm run check`（或 `node 核心源码/scripts/check-all.mjs`）一次性验证仓库结构卫生、全部自动化测试与版本盖章状态。改动页面后执行 `npm run version:stamp`；`npm run release:pack` 在 `本地数据/发布包/` 生成不包含账户数据或密钥的标准生产发布包。架构说明、开发规范与变更记录见 [AGENTS.md](AGENTS.md)、[项目文档/架构说明.md](项目文档/架构说明.md)、[项目文档/开发手册.md](项目文档/开发手册.md) 与 [项目文档/变更日志.md](项目文档/变更日志.md)；部署与回滚见 [核心源码/ops/README.md](核心源码/ops/README.md)。
 
 ## 玩家服务开关
 
@@ -54,13 +54,14 @@
 
 ## 项目维护
 
-当前源码保留运行、发布、测试和概率研究所需文件。2026-10-08 清理了未引用的旧素材、旧字体、停用的外部同步 worker 和过时代理计划；动态奖品路径与 11 种箱子所需素材均保留。历史交接和被清理文件归入唯一的 `backups/lottery-backup-20261001.tar.gz`，归档内 `cleanup/20261008/manifest.json` 记录清单，`cleanup/20261008/before/` 保留修改前的配置与说明。
+仓库顶层采用极简中文分区（`核心源码/`、`项目文档/`、`本地数据/`、`历史备份/`），遵循严格白名单边界（详见 [AGENTS.md](AGENTS.md)），由 `核心源码/scripts/check-repo.mjs` 与 `核心源码/scripts/githooks/pre-commit` 自动守卫：
 
-备份、日志、临时文件和工具缓存不进入 Git；发布包不包含这些目录、账号数据或密钥。当前维护信息见 HANDOFF.md，研究口径以本说明和自动测试为准。
-
+- 历史清理归档统一保存在 `历史备份/`（不进入 Git）：包括 2026-10-08 素材与旧配置归档 `历史备份/lottery-backup-20261001.tar.gz`，以及 2026-12-12 基建整理归档 `历史备份/cleanup-20261212-*.tar.gz`。
+- 本机重型解包素材、离线工具、发布包、联机测试库及临时回归脚本统一分区保存在 `本地数据/`（不进入 Git），可通过 `node 核心源码/scripts/doctor.mjs` 体检、`node 核心源码/scripts/clean-local.mjs --apply` 清理临时区。
+- 当前线上维护信息见 [项目文档/维护交接.md](项目文档/维护交接.md)，开发与发版流程见 [项目文档/开发手册.md](项目文档/开发手册.md)，研究口径以本说明和自动测试为准。
 
 ## 低配运行与缩略图维护
 
 生产服务使用单个 Node 进程。在线人数按最近心跳在内存中过期，重启后随玩家下次心跳重建。排行榜首次启动从原 leaderboard.json 事务导入账号 SQLite 库，保留历史最高成绩，按索引读取前二十名。后台通过分页接口每次读取 50 个账号。带内容指纹的图像由 nginx 在服务开关校验后发送，浏览器可复用缓存。
 
-缩略图在开发机生成，服务器只需发布包。用 wt_ext_cli 的 unpack_vromf --format Raw 分别展开游戏 ui 目录的 tex.vromfs.bin、images.vromfs.bin、atlases.vromfs.bin，再用 Python、Pillow（支持 AVIF）和 resvg-py 运行 scripts/build-reward-thumbnails.py，传入 --tex、--images、--atlases 三个展开目录。--cache 可指定客户端 cache/webvromfs/httpCache，--font 可指定合同顶签数字的 TrueType 字体。生成器只使用明确对应的客户端资产或原已核验目录图，按内容指纹输出 WebP。国别备用卡图层供展示核对，现有奖池继续按原规则发放通用备用载具。
+缩略图在开发机生成，服务器只需发布包。用 `wt_ext_cli` 的 `unpack_vromf --format Raw` 分别展开游戏 ui 目录的 `tex.vromfs.bin`、`images.vromfs.bin`、`atlases.vromfs.bin` 到 `本地数据/游戏解包素材/`，再用 Python、Pillow（支持 AVIF）和 resvg-py 运行 `核心源码/scripts/build-reward-thumbnails.py`，传入 `--tex`、`--images`、`--atlases` 三个展开目录。`--cache` 可指定客户端 `cache/webvromfs/httpCache`，`--font` 可指定合同顶签数字的 TrueType 字体。生成器只使用明确对应的客户端资产或原已核验目录图，按内容指纹输出 WebP。国别备用卡图层供展示核对，现有奖池继续按原规则发放通用备用载具。

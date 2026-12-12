@@ -1,5 +1,5 @@
 {
-  "name": "war-thunder-lottery-system",
+  "name": "war-thunder-lottery-system-workspace",
   "version": "1.0.0",
   "private": true,
   "type": "module",
@@ -7,15 +7,21 @@
     "node": ">=22.13"
   },
   "scripts": {
-    "start": "node scripts/start-local.mjs",
-    "start:local": "node scripts/start-local.mjs",
-    "test": "node --test",
-    "version:stamp": "node scripts/stamp-version.mjs",
-    "research:fetch": "node scripts/research/fetch-subs.mjs",
-    "research:scan": "node scripts/research/scan-subs.mjs",
-    "start:online": "node server/server.mjs",
-    "migrate": "node server/migrate.mjs",
-    "release:pack": "node scripts/pack-release.mjs",
-    "admin:credentials": "node scripts/admin-credentials.mjs"
+    "start": "node 核心源码/scripts/start-local.mjs",
+    "start:local": "node 核心源码/scripts/start-local.mjs",
+    "start:online": "node 核心源码/server/server.mjs",
+    "migrate": "node 核心源码/server/migrate.mjs",
+    "test": "node --test \"核心源码/tests/*.test.mjs\"",
+    "check": "node 核心源码/scripts/check-all.mjs",
+    "check:repo": "node 核心源码/scripts/check-repo.mjs",
+    "doctor": "node 核心源码/scripts/doctor.mjs",
+    "clean:local": "node 核心源码/scripts/clean-local.mjs",
+    "hooks:install": "node 核心源码/scripts/install-hooks.mjs",
+    "version:stamp": "node 核心源码/scripts/stamp-version.mjs",
+    "version:check": "node 核心源码/scripts/stamp-version.mjs --check",
+    "release:pack": "node 核心源码/scripts/pack-release.mjs",
+    "admin:credentials": "node 核心源码/scripts/admin-credentials.mjs",
+    "research:fetch": "node 核心源码/scripts/research/fetch-subs.mjs",
+    "research:scan": "node 核心源码/scripts/research/scan-subs.mjs"
   }
 }

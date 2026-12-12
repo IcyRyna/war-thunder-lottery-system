@@ -10,13 +10,12 @@
 
 `backups/` 保存原有备份。`归档/旧静态站/` 保存早期静态站，`归档/发布记录/` 按版本保存增量包、哈希清单与测试日志。旧路径 `/opt/war-thunder-silver-box` 指向项目根目录，供历史发布脚本和备份使用。
 
-## 当前发布记录 · 2026-10-05
+## 当前发布基线
 
-线上版本 `silver-box-20261005-1`，地址 https://box.gjntool.xyz。本次增加后台“服务开关”，关闭玩家请求、显示轻量关闭页并保留后台恢复入口；通过版本检查与 42 项测试后切换，账号、会话、存档、公告及用户数据继续共用原 shared 目录。发布时保留当前服务状态。
-
-升级前完整备份为 `/opt/抽奖小助手/backups/production-before-20261001.tar.gz`；未压缩快照为 `/opt/抽奖小助手/backups/20260930T223739Z-silver-box-20261001-6`。需要恢复到升级前代码和数据时，用下方回滚脚本并传入该快照目录。
-
-仅回退这次功能更新时，可将 current 重新指向 `/opt/抽奖小助手/releases/silver-box-20261001-26` 后重启主站，保留 shared/data 当前进度。旧版不支持服务开关，回退后会恢复玩家访问。`service-switch-20261005-1.previous` 和 `.log` 位于 backups，分别记录上一版本路径与发布测试结果。
+- **线上版本**：`silver-box-20261120-8`（https://box.gjntool.xyz），S2 运行中，S1 只读封存。
+- **最近发布前快照**：`/opt/抽奖小助手/backups/20261120T100656Z-silver-box-20261120-8`。
+- **完整历史版本与快照目录**：见 [项目文档/变更日志.md](../../项目文档/变更日志.md)。
+- 早期服务开关上线前完整备份：`/opt/抽奖小助手/backups/production-before-20261001.tar.gz` 与 `/opt/抽奖小助手/backups/20260930T223739Z-silver-box-20261001-6`。
 
 ## 配置
 
@@ -28,7 +27,7 @@
 
 ## 发布
 
-本地执行 `npm test`、`npm run release:pack`。发布包位于 `.local-data/releases`，包含 public、server、scripts、ops、tests 和运行配置，不包含 .git、研究缓存、账号库或密钥。
+本地执行 `npm run check`、`npm run release:pack`。发布包位于 `本地数据/发布包`，包含 public、server、scripts、ops、tests 和运行配置，不包含 .git、研究缓存、账号库或密钥。
 
 把发布包传到服务器后运行：
 

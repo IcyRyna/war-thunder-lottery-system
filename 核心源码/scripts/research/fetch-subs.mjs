@@ -8,16 +8,17 @@
 //   --browser firefox       cookie 来源浏览器（默认 firefox；Edge 运行中会锁库失败）
 //   --langs "en.*,pl,ru"    字幕语言（默认 "en.*,pl,ru,hu,de,es,fr,pt,uk"）
 //   --delay 2000            每个视频之间的间隔毫秒数
-// 字幕落到 .local-data/subs/<视频ID>.<lang>.vtt
+// 字幕落到 本地数据/研究数据/字幕/<视频ID>.<lang>.vtt
 
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
-const SUBS_DIR = path.join(ROOT, ".local-data", "subs");
-const SAMPLE_STATS = path.join(ROOT, "public", "sample-statistics.js");
+const CODE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
+const WORKSPACE_ROOT = path.basename(CODE_ROOT) === "核心源码" ? path.dirname(CODE_ROOT) : CODE_ROOT;
+const SUBS_DIR = path.join(WORKSPACE_ROOT, "本地数据", "研究数据", "字幕");
+const SAMPLE_STATS = path.join(CODE_ROOT, "public", "sample-statistics.js");
 
 const args = process.argv.slice(2);
 function option(name, fallback) {
@@ -31,7 +32,7 @@ const delayMs = Number(option("--delay", "2000"));
 function ytdlpPath() {
   const candidates = [
     process.env.YTDLP_PATH,
-    path.join(ROOT, ".local-data", "yt-dlp", "bin", "yt-dlp.exe"),
+    path.join(WORKSPACE_ROOT, "本地数据", "离线工具", "yt-dlp", "bin", "yt-dlp.exe"),
     "yt-dlp"
   ].filter(Boolean);
   for (const candidate of candidates) {
@@ -41,7 +42,7 @@ function ytdlpPath() {
       return candidate; // 交给 PATH 解析
     }
   }
-  console.error("找不到 yt-dlp：设置 YTDLP_PATH 或把 yt-dlp 放到 .local-data/yt-dlp/bin/");
+  console.error("找不到 yt-dlp：设置 YTDLP_PATH 或把 yt-dlp 放到 本地数据/离线工具/yt-dlp/bin/");
   process.exit(1);
 }
 

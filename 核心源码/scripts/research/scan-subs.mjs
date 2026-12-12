@@ -5,16 +5,17 @@
 //   node scripts/research/scan-subs.mjs <视频ID>...     # 只扫指定视频
 // 选项：
 //   --box military-survival-2026   载具奖池来源（默认军事生存套件，从 public/app.js 提取）
-// 输出：.local-data/research/scan-<时间戳>.md
+// 输出：本地数据/研究数据/扫描报告/scan-<时间戳>.md
 // 注意：报告只是候选清单，写入严格样本前必须人工回看时间戳上下文并核对奖池归属。
 
 import { readFileSync, readdirSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
-const SUBS_DIR = path.join(ROOT, ".local-data", "subs");
-const RESEARCH_DIR = path.join(ROOT, ".local-data", "research");
+const CODE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
+const WORKSPACE_ROOT = path.basename(CODE_ROOT) === "核心源码" ? path.dirname(CODE_ROOT) : CODE_ROOT;
+const SUBS_DIR = path.join(WORKSPACE_ROOT, "本地数据", "研究数据", "字幕");
+const RESEARCH_DIR = path.join(WORKSPACE_ROOT, "本地数据", "研究数据", "扫描报告");
 
 const args = process.argv.slice(2);
 const boxIndex = args.indexOf("--box");
@@ -23,7 +24,7 @@ const onlyIds = args.filter((arg, i) => !arg.startsWith("--") && !(boxIndex >= 0
 
 // ---- 从 public/app.js 提取箱子的载具奖池（含 ...BOX_POOLS.travel.vehicles 展开） ----
 function extractPool(boxId) {
-  const src = readFileSync(path.join(ROOT, "public", "app.js"), "utf8");
+  const src = readFileSync(path.join(CODE_ROOT, "public", "app.js"), "utf8");
   const boxes = {};
   const re = /id:\s*"([a-z0-9-]+)"[\s\S]*?vehicles:\s*\[([\s\S]*?)\]\n/g;
   let match;

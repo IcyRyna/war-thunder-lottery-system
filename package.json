@@ -7,21 +7,21 @@
     "node": ">=22.13"
   },
   "scripts": {
-    "start": "node 核心源码/scripts/start-local.mjs",
-    "start:local": "node 核心源码/scripts/start-local.mjs",
-    "start:online": "node 核心源码/server/server.mjs",
-    "migrate": "node 核心源码/server/migrate.mjs",
-    "test": "node --test \"核心源码/tests/*.test.mjs\"",
-    "check": "node 核心源码/scripts/check-all.mjs",
-    "check:repo": "node 核心源码/scripts/check-repo.mjs",
-    "doctor": "node 核心源码/scripts/doctor.mjs",
-    "clean:local": "node 核心源码/scripts/clean-local.mjs",
-    "hooks:install": "node 核心源码/scripts/install-hooks.mjs",
-    "version:stamp": "node 核心源码/scripts/stamp-version.mjs",
-    "version:check": "node 核心源码/scripts/stamp-version.mjs --check",
-    "release:pack": "node 核心源码/scripts/pack-release.mjs",
-    "admin:credentials": "node 核心源码/scripts/admin-credentials.mjs",
-    "research:fetch": "node 核心源码/scripts/research/fetch-subs.mjs",
-    "research:scan": "node 核心源码/scripts/research/scan-subs.mjs"
+    "start": "node 核心源码/脚本/start-local.mjs",
+    "start:local": "node 核心源码/脚本/start-local.mjs",
+    "start:online": "node 核心源码/后端/server.mjs",
+    "migrate": "node 核心源码/后端/migrate.mjs",
+    "test": "node --test \"核心源码/测试/*.test.mjs\"",
+    "check": "node 核心源码/脚本/check-all.mjs",
+    "check:repo": "node 核心源码/脚本/check-repo.mjs",
+    "doctor": "node 核心源码/脚本/doctor.mjs",
+    "clean:local": "node 核心源码/脚本/clean-local.mjs",
+    "hooks:install": "node 核心源码/脚本/install-hooks.mjs",
+    "version:stamp": "node 核心源码/脚本/stamp-version.mjs",
+    "version:check": "node 核心源码/脚本/stamp-version.mjs --check",
+    "release:pack": "node 核心源码/脚本/pack-release.mjs",
+    "admin:credentials": "node 核心源码/脚本/admin-credentials.mjs",
+    "research:fetch": "node 核心源码/脚本/研究/fetch-subs.mjs",
+    "research:scan": "node 核心源码/脚本/研究/scan-subs.mjs"
   }
 }

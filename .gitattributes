@@ -15,7 +15,7 @@
 .editorconfig text eol=lf
 .gitignore text eol=lf
 .gitattributes text eol=lf
-**/githooks/* text eol=lf
+**/git钩子/* text eol=lf
 env.example text eol=lf
 RELEASE_ID text eol=lf
 

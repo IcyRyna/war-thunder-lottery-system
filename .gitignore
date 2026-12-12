@@ -11,7 +11,15 @@ shared/.env
 .env.*
 !env.example
 
-# 第三方工具与代理缓存
+# 多 Harness（AGY / Codex 等）本机私有覆盖与缓存目录
+AGENTS.override.md
+**/AGENTS.override.md
+.codex/
+.antigravity/
+.agent/
+.agents/
+.claude/
+.cursor/
 .serena/
 .zcode/
 .video_agent/

@@ -2,7 +2,7 @@
 
 <br />
 
-<img src="核心源码/public/assets/silver-lion-coin.png" alt="银狮补给站" width="72" />
+<img src="核心源码/前端/assets/silver-lion-coin.png" alt="银狮补给站" width="72" />
 
 # 战争雷霆 · 银狮补给箱模拟器
 
@@ -62,27 +62,27 @@
 <table>
   <tr>
     <td align="center" width="16.6%">
-      <img src="核心源码/public/assets/military-survival-kit.png" width="68" alt="军事生存套件" /><br />
+      <img src="核心源码/前端/assets/military-survival-kit.png" width="68" alt="军事生存套件" /><br />
       <sub><strong>军事生存套件</strong></sub>
     </td>
     <td align="center" width="16.6%">
-      <img src="核心源码/public/assets/football-icon.png" width="68" alt="核橄榄球" /><br />
+      <img src="核心源码/前端/assets/football-icon.png" width="68" alt="核橄榄球" /><br />
       <sub><strong>核橄榄球</strong></sub>
     </td>
     <td align="center" width="16.6%">
-      <img src="核心源码/public/assets/horseshoe-icon.png" width="68" alt="马蹄袋" /><br />
+      <img src="核心源码/前端/assets/horseshoe-icon.png" width="68" alt="马蹄袋" /><br />
       <sub><strong>马蹄袋</strong></sub>
     </td>
     <td align="center" width="16.6%">
-      <img src="核心源码/public/assets/cupcake-icon.png" width="68" alt="节日纸杯蛋糕" /><br />
+      <img src="核心源码/前端/assets/cupcake-icon.png" width="68" alt="节日纸杯蛋糕" /><br />
       <sub><strong>节日纸杯蛋糕</strong></sub>
     </td>
     <td align="center" width="16.6%">
-      <img src="核心源码/public/assets/watermelon-icon.png" width="68" alt="爆炸西瓜" /><br />
+      <img src="核心源码/前端/assets/watermelon-icon.png" width="68" alt="爆炸西瓜" /><br />
       <sub><strong>爆炸西瓜</strong></sub>
     </td>
     <td align="center" width="16.6%">
-      <img src="核心源码/public/assets/infantry-box.png" width="68" alt="步兵背包" /><br />
+      <img src="核心源码/前端/assets/infantry-box.png" width="68" alt="步兵背包" /><br />
       <sub><strong>步兵背包</strong></sub>
     </td>
   </tr>
@@ -90,23 +90,23 @@
 <table>
   <tr>
     <td align="center" width="20%">
-      <img src="核心源码/public/assets/snake-box.png" width="68" alt="蛇年宝箱" /><br />
+      <img src="核心源码/前端/assets/snake-box.png" width="68" alt="蛇年宝箱" /><br />
       <sub><strong>蛇年宝箱</strong></sub>
     </td>
     <td align="center" width="20%">
-      <img src="核心源码/public/assets/snow-box.png" width="68" alt="雪球" /><br />
+      <img src="核心源码/前端/assets/snow-box.png" width="68" alt="雪球" /><br />
       <sub><strong>雪球</strong></sub>
     </td>
     <td align="center" width="20%">
-      <img src="核心源码/public/assets/travel-box.png" width="68" alt="旅行箱" /><br />
+      <img src="核心源码/前端/assets/travel-box.png" width="68" alt="旅行箱" /><br />
       <sub><strong>旅行箱</strong></sub>
     </td>
     <td align="center" width="20%">
-      <img src="核心源码/public/assets/toolbox-box.png" width="68" alt="工具箱" /><br />
+      <img src="核心源码/前端/assets/toolbox-box.png" width="68" alt="工具箱" /><br />
       <sub><strong>工具箱</strong></sub>
     </td>
     <td align="center" width="20%">
-      <img src="核心源码/public/assets/dragon-box-official.png" width="68" alt="巨龙宝箱" /><br />
+      <img src="核心源码/前端/assets/dragon-box-official.png" width="68" alt="巨龙宝箱" /><br />
       <sub><strong>巨龙宝箱</strong></sub>
     </td>
   </tr>
@@ -120,7 +120,7 @@
 | **零依赖单进程全栈** | 仅依赖 Node.js `>= 22.13`（原生 ESM + 内置 `node:sqlite` + 内置 `node:test`），无第三方 npm 运行依赖，轻量低内存。 |
 | **五槽云存档与冲突保护** | 支持本地离线与多账号联机双模式；增量同步（`POST /api/saves/sync`）、幂等 `requestId`、断网队列与跨设备冲突确认。 |
 | **赛季隔离与只读封存** | 历史赛季（S1）库存与榜单通过后台工作线程封存为只读视图，新赛季（S2）独立记账；自定义爆率本地沙盒隔离。 |
-| **管理后台与服务开关** | 管理员入口经服务端鉴权后下发；支持按需暂停玩家服务（返回轻量 503 并排空在途请求），重启与升级保持状态。 |
+| **全中文工程与多 Harness 协同** | 目录全中文化，根目录 `AGENTS.md` 与 `核心源码/AGENTS.md` 原生适配 **Antigravity（AGY）+ OpenAI Codex** 无缝切换。 |
 
 ## 快速启动
 
@@ -128,26 +128,26 @@
 
 ```bash
 # 本地模式（纯浏览器存档，访问 http://127.0.0.1:3001）
-node 核心源码/scripts/start-local.mjs
+node 核心源码/脚本/start-local.mjs
 
 # 联网模式（账号、云存档、排行榜与 /admin 后台，配置模板见 核心源码/env.example）
-node 核心源码/server/server.mjs
+node 核心源码/后端/server.mjs
 
 # 一键全量门禁（目录卫生检查 + 64 项单元测试 + 前端缓存版本校验）
-node 核心源码/scripts/check-all.mjs
+node 核心源码/脚本/check-all.mjs
 ```
 
 <details>
-<summary>更多工程命令（体检、版本盖章、清理与生产打包）</summary>
+<summary>更多工程命令（多 Harness 接手体检、版本盖章、清理与打包）</summary>
 
 | 目的 | 命令 |
 | :--- | :--- |
-| 开发环境与结构体检 | `node 核心源码/scripts/doctor.mjs` |
-| 启用 Git 提交前自动门禁 | `node 核心源码/scripts/install-hooks.mjs` |
-| 修改前端后刷新缓存版本号 | `node 核心源码/scripts/stamp-version.mjs` |
-| 清空本地临时区与过期发布包 | `node 核心源码/scripts/clean-local.mjs --apply` |
-| 生成生产部署发布包 | `node 核心源码/scripts/pack-release.mjs` |
-| 生成管理员密码摘要 | `node 核心源码/scripts/admin-credentials.mjs` |
+| 环境与多 Harness 接手体检 | `node 核心源码/脚本/doctor.mjs` |
+| 启用 Git 提交前自动门禁 | `node 核心源码/脚本/install-hooks.mjs` |
+| 修改前端后刷新缓存版本号 | `node 核心源码/脚本/stamp-version.mjs` |
+| 清空本地临时区与过期发布包 | `node 核心源码/脚本/clean-local.mjs --apply` |
+| 生成生产部署发布包 | `node 核心源码/脚本/pack-release.mjs` |
+| 生成管理员密码摘要 | `node 核心源码/脚本/admin-credentials.mjs` |
 
 </details>
 
@@ -157,11 +157,11 @@ node 核心源码/scripts/check-all.mjs
 
 | 数据 / 资产类型 | 仓库路径 | 规模 / 内容 |
 | :--- | :--- | :--- |
-| **奖励内容指纹缩略图** | `核心源码/public/assets/thumbnails/` | `962` 张 `.webp` 缩略图（SHA-256 内容指纹命名） |
-| **载具 / 收藏品 / 头像原图** | `核心源码/public/assets/{vehicles,collectibles,profiles}/` | 载具 `248` · 收藏品 `557` · 头像框 `78` |
-| **增益 / 指令 / 合同图标** | `核心源码/public/assets/{boosters,booster-official,official-orders,official-wagers}/` | 共 `84` 张官方图标与组件 |
-| **概率模型与样本台账** | `核心源码/public/{probability-profiles,sample-statistics,delivery-rules}.js` | 跨箱基线、各箱默认模型、视频台账与券/库规则 |
-| **奖池与图稿映射表** | `核心源码/public/{pools,seasonal-pools,reward-thumbnails,reward-media-verified}.js` | 11 箱奖池清单及 `assetPath -> thumbnail` 精确映射 |
+| **奖励内容指纹缩略图** | `核心源码/前端/assets/thumbnails/` | `962` 张 `.webp` 缩略图（SHA-256 内容指纹命名） |
+| **载具 / 收藏品 / 头像原图** | `核心源码/前端/assets/{vehicles,collectibles,profiles}/` | 载具 `248` · 收藏品 `557` · 头像框 `78` |
+| **增益 / 指令 / 合同图标** | `核心源码/前端/assets/{boosters,booster-official,official-orders,official-wagers}/` | 共 `84` 张官方图标与组件 |
+| **概率模型与样本台账** | `核心源码/前端/{probability-profiles,sample-statistics,delivery-rules}.js` | 跨箱基线、各箱默认模型、视频台账与券/库规则 |
+| **奖池与图稿映射表** | `核心源码/前端/{pools,seasonal-pools,reward-thumbnails,reward-media-verified}.js` | 11 箱奖池清单及 `assetPath -> thumbnail` 精确映射 |
 
 <details>
 <summary>Node.js 快速读取示例（零依赖解析概率与缩略图映射）</summary>
@@ -172,7 +172,7 @@ import { runInNewContext } from "node:vm";
 
 const window = {};
 for (const file of ["reward-thumbnails.js", "probability-profiles.js", "delivery-rules.js"]) {
-  runInNewContext(readFileSync(`核心源码/public/${file}`, "utf8"), { window });
+  runInNewContext(readFileSync(`核心源码/前端/${file}`, "utf8"), { window });
 }
 console.log("缩略图条目数:", Object.keys(window.REWARD_THUMBNAILS).length);
 ```
@@ -208,7 +208,7 @@ console.log("缩略图条目数:", Object.keys(window.REWARD_THUMBNAILS).length)
 ### 同步协议、服务开关与缩略图重建
 - **云存档与会话**：会话 30 天有效，单账号最多保留 10 会话，注销立即失效；`GET /api/saves` 返回 `{ collection, revision }`，`PUT /api/saves` 接收 `{ collection, expectedRevision }`（冲突 `409`、缺版本 `428`），增量同步使用 `POST /api/saves/sync`，统一错误格式 `{ error, code }`。
 - **玩家服务开关**：`GET / PUT /api/admin/service`（管理员鉴权 + 修订号并发保护），关闭时主站返回 HTTP `503` 与 `no-store`，排空已接受的玩家请求，状态持久化至 `SHARED_DATA_DIR/service-state.json`，`/api/health` 保持 `ok` 并报告 `serviceEnabled: false`。
-- **缩略图离线构建**：使用 `wt_ext_cli` 展开 `tex.vromfs.bin`、`images.vromfs.bin`、`atlases.vromfs.bin` 至 `本地数据/游戏解包素材/`，通过 Python（Pillow + `resvg-py`）运行 `核心源码/scripts/build-reward-thumbnails.py` 输出内容指纹 WebP。
+- **缩略图离线构建**：使用 `wt_ext_cli` 展开 `tex.vromfs.bin`、`images.vromfs.bin`、`atlases.vromfs.bin` 至 `本地数据/游戏解包素材/`，通过 Python（Pillow + `resvg-py`）运行 `核心源码/脚本/build-reward-thumbnails.py` 输出内容指纹 WebP。
 
 </details>
 
@@ -228,12 +228,12 @@ flowchart LR
 
 | 文档 | 内容 |
 | :--- | :--- |
-| [AGENTS.md](AGENTS.md) | 目录白名单红线、改动必走门禁与协作规约 |
-| [项目文档/架构说明.md](项目文档/架构说明.md) | 极简中文顶层分层、模块职责与生产打包映射 |
-| [项目文档/开发手册.md](项目文档/开发手册.md) | 联机调试、命令速查、缩略图/字体重建与发版流程 |
+| [AGENTS.md](AGENTS.md) | AGY + Codex 双 Harness 协同规范、全中文目录红线与改动门禁 |
+| [项目文档/架构说明.md](项目文档/架构说明.md) | 全中文工程目录分层、模块职责与生产打包映射 |
+| [项目文档/开发手册.md](项目文档/开发手册.md) | 多 Harness 切换流程、联机调试、命令速查与发版清单 |
 | [项目文档/变更日志.md](项目文档/变更日志.md) | 历史版本里程碑与服务端压测性能台账 |
 | [项目文档/维护交接.md](项目文档/维护交接.md) | 当前运行基线、赛季状态与本地归档索引 |
-| [核心源码/ops/README.md](核心源码/ops/README.md) | nginx / systemd 生产配置、部署与安全回滚手册 |
+| [核心源码/运维/README.md](核心源码/运维/README.md) | nginx / systemd 生产配置、部署与安全回滚手册 |
 
 ---
 

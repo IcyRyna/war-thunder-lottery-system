@@ -7,21 +7,21 @@
     "node": ">=22.13"
   },
   "scripts": {
-    "start": "node scripts/start-local.mjs",
-    "start:local": "node scripts/start-local.mjs",
-    "start:online": "node server/server.mjs",
-    "migrate": "node server/migrate.mjs",
+    "start": "node 脚本/start-local.mjs",
+    "start:local": "node 脚本/start-local.mjs",
+    "start:online": "node 后端/server.mjs",
+    "migrate": "node 后端/migrate.mjs",
     "test": "node --test",
-    "check": "node scripts/check-all.mjs",
-    "check:repo": "node scripts/check-repo.mjs",
-    "doctor": "node scripts/doctor.mjs",
-    "clean:local": "node scripts/clean-local.mjs",
-    "hooks:install": "node scripts/install-hooks.mjs",
-    "version:stamp": "node scripts/stamp-version.mjs",
-    "version:check": "node scripts/stamp-version.mjs --check",
-    "release:pack": "node scripts/pack-release.mjs",
-    "admin:credentials": "node scripts/admin-credentials.mjs",
-    "research:fetch": "node scripts/research/fetch-subs.mjs",
-    "research:scan": "node scripts/research/scan-subs.mjs"
+    "check": "node 脚本/check-all.mjs",
+    "check:repo": "node 脚本/check-repo.mjs",
+    "doctor": "node 脚本/doctor.mjs",
+    "clean:local": "node 脚本/clean-local.mjs",
+    "hooks:install": "node 脚本/install-hooks.mjs",
+    "version:stamp": "node 脚本/stamp-version.mjs",
+    "version:check": "node 脚本/stamp-version.mjs --check",
+    "release:pack": "node 脚本/pack-release.mjs",
+    "admin:credentials": "node 脚本/admin-credentials.mjs",
+    "research:fetch": "node 脚本/研究/fetch-subs.mjs",
+    "research:scan": "node 脚本/研究/scan-subs.mjs"
   }
 }

@@ -43,6 +43,7 @@ export const ALLOWED_CODE_ROOT_FILES = new Set([
 ]);
 
 const FORBIDDEN_FILE_PATTERNS = [
+  { re: /^HANDOFF\.md$/i, reason: "根目录 HANDOFF.md 为本机动态交接单（用完即删），禁止提交到公开仓库；长期基线请写 项目文档/维护交接.md" },
   { re: /(^|\/)AGENTS\.override\.md$/i, reason: "AGENTS.override.md 仅供本机临时覆盖，禁止提交入库" },
   { re: /(^|\/)\.(codex|antigravity|agent|agents|claude|cursor|serena|zcode|video_agent)(\/|$)/i, reason: "禁止提交各 AI Harness 私有缓存目录（请保持仅通过 AGENTS.md 共享规则）" },
   { re: /(^|\/)\.env(\..+)?$/i, reason: "禁止提交环境密钥文件（配置模板请使用 核心源码/env.example）" },
@@ -188,7 +189,7 @@ export function checkRepository(startDir, options = {}) {
         if (!ALLOWED_WORKSPACE_ROOT_DIRS.has(entry.name)) {
           errors.push(`根目录出现未登记目录 "${entry.name}/"（请归入中文主目录或移至 本地数据/临时区/）`);
         }
-      } else if (!ALLOWED_WORKSPACE_ROOT_FILES.has(entry.name) && entry.name !== "AGENTS.override.md") {
+      } else if (!ALLOWED_WORKSPACE_ROOT_FILES.has(entry.name) && entry.name !== "AGENTS.override.md" && entry.name !== "HANDOFF.md") {
         errors.push(`根目录出现未登记文件 "${entry.name}"（文档放 项目文档/，临时文件放 本地数据/临时区/）`);
       }
     }

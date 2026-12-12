@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // 安全清理本机临时产物与过期发布包。
-// 默认仅演练（--dry-run），传入 --apply 才执行删除；默认保护 本地数据/临时区/交接便签.md（加 --all 一并清理）。
+// 默认仅演练（--dry-run），传入 --apply 才执行删除。
 
 import { existsSync, readdirSync, rmSync, statSync } from "node:fs";
 import path from "node:path";
@@ -11,7 +11,6 @@ const CODE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..
 const ROOT = resolveLayout(CODE_ROOT).workspaceRoot;
 const args = process.argv.slice(2);
 const apply = args.includes("--apply");
-const includeAll = args.includes("--all");
 const keepFlagIdx = args.indexOf("--keep-releases");
 const keepReleases = keepFlagIdx >= 0 ? Math.max(0, Number(args[keepFlagIdx + 1] || 2)) : 2;
 
@@ -20,8 +19,7 @@ const PROTECTED_DIRS = [
   "本地数据/离线工具",
   "本地数据/研究数据",
   "本地数据/运行数据",
-  "历史备份",
-  ...(includeAll ? [] : ["本地数据/临时区/交接便签.md"])
+  "历史备份"
 ];
 
 function sizeBytes(targetPath) {
@@ -40,11 +38,10 @@ function formatMB(bytes) {
 
 const candidates = [];
 
-// 1. 本地数据/临时区 下临时产物（默认保护跨 Harness 交接便签.md）
+// 1. 本地数据/临时区 下临时产物
 const tmpDir = path.join(ROOT, "本地数据", "临时区");
 if (existsSync(tmpDir)) {
   for (const entry of readdirSync(tmpDir)) {
-    if (!includeAll && entry === "交接便签.md") continue;
     const full = path.join(tmpDir, entry);
     candidates.push({ path: full, reason: "临时实验/截图产物", bytes: sizeBytes(full) });
   }

@@ -11,7 +11,8 @@ shared/.env
 .env.*
 !env.example
 
-# 多 Harness（AGY / Codex 等）本机私有覆盖与缓存目录
+# 多 Harness（AGY / Codex 等）本机动态交接单、私有覆盖与缓存目录
+/HANDOFF.md
 AGENTS.override.md
 **/AGENTS.override.md
 .codex/

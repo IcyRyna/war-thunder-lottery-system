@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // 开发环境、Git 工作树与多 Harness（AGY + Codex）接手体检雷达。
 
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -53,16 +53,19 @@ const codeAgents = existsSync(path.join(CODE_ROOT, "AGENTS.md"));
 const localOverride = existsSync(path.join(ROOT, "AGENTS.override.md"));
 console.log(`[harness] 共享规则: 根 AGENTS.md(${rootAgents ? "就绪" : "缺失"}) | 核心源码/AGENTS.md(${codeAgents ? "就绪" : "缺失"}) | 本机覆盖(${localOverride ? "已启用" : "无"})`);
 
-const handoffNote = path.join(ROOT, "本地数据", "临时区", "交接便签.md");
+const handoffNote = path.join(ROOT, "HANDOFF.md");
 if (existsSync(handoffNote)) {
+  const st = statSync(handoffNote);
+  const ageDays = Math.floor((Date.now() - st.mtimeMs) / 86_400_000);
+  const staleTip = ageDays >= 3 ? ` [警告: 已 ${ageDays} 天未更新，如已过时请及时清理或删除]` : "";
   const preview = readFileSync(handoffNote, "utf8")
     .split(/\r?\n/)
     .filter((line) => line.trim())
-    .slice(0, 6);
-  console.log("[handoff] 检测到跨 Harness 交接便签（本地数据/临时区/交接便签.md）：");
+    .slice(0, 10);
+  console.log(`[handoff] 检测到动态交接单（HANDOFF.md，更新于 ${st.mtime.toISOString().slice(0, 16).replace("T", " ")}）${staleTip}：`);
   for (const line of preview) console.log(`          ${line}`);
 } else {
-  console.log("[handoff] 无未完结跨 Harness 交接便签");
+  console.log("[handoff] 根目录无 HANDOFF.md（当前无未完结交接事项）");
 }
 
 if (existsSync(path.join(ROOT, ".git"))) {

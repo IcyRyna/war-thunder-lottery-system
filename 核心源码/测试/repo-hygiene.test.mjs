@@ -51,6 +51,10 @@ test("开发仓库模式可拦截根目录爆开目录、Harness 缓存、越界
 
   assert.equal(checkRepository(code, { stagedOnly: false, checkSyntax: false }).ok, true);
 
+  // 本机根目录动态 HANDOFF.md 应允许按需存在而不触发工作区白名单误报
+  await writeFile(path.join(root, "HANDOFF.md"), "# 临时交接\n- 当前做到一半\n");
+  assert.equal(checkRepository(code, { stagedOnly: false, checkSyntax: false }).ok, true);
+
   await mkdir(path.join(root, "素材核对"), { recursive: true });
   await mkdir(path.join(root, ".codex"), { recursive: true });
   await writeFile(path.join(root, "项目文档", "screenshot.png"), "fake-png");

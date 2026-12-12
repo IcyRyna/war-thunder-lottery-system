@@ -137,8 +137,9 @@ function checkForbiddenPath(relPath, layout, errors) {
   }
 
   const assetsPrefix = `${layout.codePrefix}public/assets/`;
-  if (IMAGE_EXT_RE.test(normalized) && !normalized.startsWith(assetsPrefix)) {
-    errors.push(`${normalized}: 非 ${assetsPrefix} 目录下禁止存放图片或截图（验收截图请放 本地数据/临时区/）`);
+  const isDocPreviewWebp = layout.mode === "workspace" && /^项目文档\/预览图\/[^/]+\.webp$/i.test(normalized);
+  if (IMAGE_EXT_RE.test(normalized) && !normalized.startsWith(assetsPrefix) && !isDocPreviewWebp) {
+    errors.push(`${normalized}: 仅允许在 ${assetsPrefix}（或 项目文档/预览图/*.webp）存放图片（临时验收截图请放 本地数据/临时区/）`);
   }
 
   if (normalized.includes("__pycache__") || normalized.endsWith(".pyc")) {
